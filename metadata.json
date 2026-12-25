@@ -1,0 +1,6 @@
+{
+  "name": "FluentAI/human",
+  "description": "AI & human speech learning coach with real-time SpeechRecognizer transcription, grammar and spelling correction, and multi-language translation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

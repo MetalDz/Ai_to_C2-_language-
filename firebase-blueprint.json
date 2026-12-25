@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "SyncedPhrase": {
+      "title": "SyncedPhrase",
+      "description": "A grammar-checked and translated Speak Studio phrase synced across a user's devices.",
+      "type": "object",
+      "properties": {
+        "originalText": { "type": "string", "description": "Original user utterance." },
+        "correctedText": { "type": "string", "description": "Corrected and punctuated phrase." },
+        "fluencyScore": { "type": "integer", "description": "Fluency score from 0 to 100." },
+        "hasChanges": { "type": "boolean", "description": "Whether grammar/spelling edits were applied." },
+        "naturalAlternative": { "type": "string", "description": "Native-sounding alternative phrasing." },
+        "coachTip": { "type": "string", "description": "Short coaching insight." },
+        "sourceLanguageCode": { "type": "string", "description": "BCP-47 source language code." },
+        "correctionsJson": { "type": "string", "description": "Serialized list of grammar corrections." },
+        "pronunciationJson": { "type": "string", "description": "Serialized list of pronunciation hints." },
+        "translationsJson": { "type": "string", "description": "Serialized list of translations." },
+        "favorite": { "type": "boolean", "description": "Whether starred as favorite." },
+        "timestampMs": { "type": "integer", "description": "Original creation epoch millis." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on write." }
+      },
+      "required": [
+        "originalText",
+        "correctedText",
+        "fluencyScore",
+        "hasChanges",
+        "naturalAlternative",
+        "coachTip",
+        "sourceLanguageCode",
+        "correctionsJson",
+        "pronunciationJson",
+        "translationsJson",
+        "favorite",
+        "timestampMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedLiveTalk": {
+      "title": "SyncedLiveTalk",
+      "description": "A saved AI Coach or Live Voice conversation transcript synced across devices.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Short summary title for the conversation." },
+        "scenarioName": { "type": "string", "description": "Scenario enum name or custom scenario id." },
+        "scenarioLabel": { "type": "string", "description": "Display label of the scenario." },
+        "personaName": { "type": "string", "description": "CoachPersona enum name." },
+        "languageCode": { "type": "string", "description": "BCP-47 practice language code." },
+        "durationSeconds": { "type": "integer", "description": "Total session duration in seconds." },
+        "turnCount": { "type": "integer", "description": "Number of learner turns." },
+        "wordsSpoken": { "type": "integer", "description": "Approximate words spoken by learner." },
+        "averageFluency": { "type": "integer", "description": "Optional average fluency score (0-100)." },
+        "liveVoice": { "type": "boolean", "description": "True if conducted in Live Voice mode." },
+        "messagesJson": { "type": "string", "description": "Serialized conversation transcript." },
+        "favorite": { "type": "boolean", "description": "Whether starred as favorite." },
+        "timestampMs": { "type": "integer", "description": "Original session epoch millis." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on write." }
+      },
+      "required": [
+        "title",
+        "scenarioName",
+        "scenarioLabel",
+        "personaName",
+        "languageCode",
+        "durationSeconds",
+        "turnCount",
+        "wordsSpoken",
+        "liveVoice",
+        "messagesJson",
+        "favorite",
+        "timestampMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomScenario": {
+      "title": "CustomScenario",
+      "description": "User-authored conversation roleplay scenario.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Short scenario title." },
+        "contextPrompt": { "type": "string", "description": "Roleplay context instructions for the coach." },
+        "starterPrompt": { "type": "string", "description": "Opening line from the coach." },
+        "languageCode": { "type": "string", "description": "Default BCP-47 practice language." },
+        "cefrLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"], "description": "Target CEFR proficiency level." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on write." }
+      },
+      "required": ["title", "contextPrompt", "starterPrompt", "languageCode", "cefrLevel", "createdAt", "updatedAt"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "Spaced-repetition SM-2 speaking flashcard.",
+      "type": "object",
+      "properties": {
+        "prompt": { "type": "string", "description": "Cue or original phrasing shown to the learner." },
+        "targetPhrase": { "type": "string", "description": "Natural target phrase to speak aloud." },
+        "languageCode": { "type": "string", "description": "BCP-47 language of targetPhrase." },
+        "sourceType": { "type": "string", "enum": ["phrase", "talk", "manual"], "description": "Origin of the card." },
+        "hint": { "type": "string", "description": "Optional stress or coaching hint." },
+        "intervalDays": { "type": "integer", "description": "Current SM-2 interval in days." },
+        "easeFactor": { "type": "number", "description": "SM-2 ease factor (1.3 to 5.0)." },
+        "repetitions": { "type": "integer", "description": "Consecutive successful reviews." },
+        "lastScore": { "type": "integer", "description": "Optional last speaking score (0-100)." },
+        "dueAtMs": { "type": "integer", "description": "Next review due epoch millis." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on write." }
+      },
+      "required": [
+        "prompt",
+        "targetPhrase",
+        "languageCode",
+        "sourceType",
+        "intervalDays",
+        "easeFactor",
+        "repetitions",
+        "dueAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSettingsProfile": {
+      "title": "UserSettingsProfile",
+      "description": "Synced studio preferences, CEFR level, daily goal, and reminder settings.",
+      "type": "object",
+      "properties": {
+        "sourceLanguage": { "type": "string", "description": "Source speech BCP-47 code." },
+        "targetLanguages": { "type": "array", "description": "Up to 6 target BCP-47 language codes." },
+        "coachStyle": { "type": "string", "description": "CoachStyle enum name." },
+        "cefrLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"], "description": "Selected CEFR proficiency level." },
+        "dailyGoalMinutes": { "type": "integer", "description": "Daily speaking goal in minutes." },
+        "reminderEnabled": { "type": "boolean", "description": "Whether daily practice reminders are enabled." },
+        "reminderHour": { "type": "integer", "description": "Reminder hour (0-23)." },
+        "reminderMinute": { "type": "integer", "description": "Reminder minute (0-59)." },
+        "ttsSpeed": { "type": "number", "description": "Preferred TTS playback rate." },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"], "description": "Preferred theme mode." },
+        "autoAnalyze": { "type": "boolean", "description": "Auto-analyze after speech toggle." },
+        "autoSpeak": { "type": "boolean", "description": "Auto-speak first translation toggle." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on write." }
+      },
+      "required": [
+        "sourceLanguage",
+        "targetLanguages",
+        "coachStyle",
+        "cefrLevel",
+        "dailyGoalMinutes",
+        "reminderEnabled",
+        "reminderHour",
+        "reminderMinute",
+        "ttsSpeed",
+        "themeMode",
+        "autoAnalyze",
+        "autoSpeak",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/phrases/{phraseId}": {
+      "schema": { "$ref": "#/entities/SyncedPhrase" },
+      "description": "Per-user synced Phrasebook entries."
+    },
+    "/users/{userId}/liveTalks/{talkId}": {
+      "schema": { "$ref": "#/entities/SyncedLiveTalk" },
+      "description": "Per-user synced Live Talk and AI Coach transcripts."
+    },
+    "/users/{userId}/customScenarios/{scenarioId}": {
+      "schema": { "$ref": "#/entities/CustomScenario" },
+      "description": "Per-user custom roleplay scenarios."
+    },
+    "/users/{userId}/flashcards/{cardId}": {
+      "schema": { "$ref": "#/entities/Flashcard" },
+      "description": "Per-user spaced-repetition flashcards."
+    },
+    "/users/{userId}/settings/{docId}": {
+      "schema": { "$ref": "#/entities/UserSettingsProfile" },
+      "description": "Per-user synced preferences document (docId = profile)."
+    }
+  }
+}

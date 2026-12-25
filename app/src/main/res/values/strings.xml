@@ -1,0 +1,268 @@
+<resources>
+    <string name="app_name">FluentAI/human</string>
+
+    <!-- Navigation -->
+    <string name="nav_speak">Speak</string>
+    <string name="nav_coach">Coach</string>
+    <string name="nav_history">Phrasebook</string>
+
+    <!-- Top bar & general -->
+    <string name="brand_ai">FluentAI</string>
+    <string name="brand_slash">/</string>
+    <string name="brand_human">human</string>
+    <string name="settings_content_desc">Open settings</string>
+    <string name="close_content_desc">Close</string>
+    <string name="copy_content_desc">Copy text</string>
+    <string name="copied_snackbar">Copied to clipboard</string>
+    <string name="listen_content_desc">Listen aloud</string>
+    <string name="swap_language_content_desc">Practice this phrase</string>
+    <string name="favorite_content_desc">Toggle favorite</string>
+    <string name="delete_content_desc">Delete entry</string>
+    <string name="retry">Try again</string>
+    <string name="clear_text">Clear</string>
+
+    <!-- Speak Studio -->
+    <string name="hero_eyebrow">SPEECH LEARNING STUDIO</string>
+    <string name="hero_title">Speak naturally.\nTranslate instantly.</string>
+    <string name="hero_subtitle">Live speech recognition, grammar polish, and multi-language translation in real time.</string>
+    <string name="speaking_in_label">Speaking in</string>
+    <string name="translate_to_label">Translating to %1$d languages</string>
+    <string name="input_placeholder">Tap the mic and speak, or type a sentence to check grammar &amp; translate…</string>
+    <string name="mic_tap_to_speak">Tap to speak</string>
+    <string name="mic_listening">Listening… tap to stop</string>
+    <string name="mic_processing">Analyzing speech…</string>
+    <string name="analyze_button">Check &amp; Translate</string>
+    <string name="analyzing_status">Polishing grammar &amp; translating…</string>
+    <string name="permission_rationale_title">Microphone access needed</string>
+    <string name="permission_rationale_body">Allow microphone permission so FluentAI/human can transcribe your voice in real time with Android SpeechRecognizer.</string>
+    <string name="permission_grant_button">Allow Microphone</string>
+    <string name="speech_unavailable_banner">SpeechRecognizer is unavailable on this device. You can still type or paste phrases below for instant grammar checking &amp; translation.</string>
+
+    <!-- Analysis Results -->
+    <string name="result_corrected_header">Corrected &amp; Spelled</string>
+    <string name="result_fluency_score">%1$d%% fluent</string>
+    <string name="result_perfect_badge">Spot-on grammar &amp; spelling</string>
+    <string name="result_corrections_header">Grammar &amp; Spelling Fixes</string>
+    <string name="result_natural_header">How a human native says it</string>
+    <string name="result_coach_tip_header">Coach Insight</string>
+    <string name="result_pronunciation_header">Pronunciation Stress</string>
+    <string name="result_translations_header">Real-Time Translations</string>
+    <string name="save_to_phrasebook">Saved to Phrasebook</string>
+
+    <!-- Coach Tab -->
+    <string name="coach_mode_ai">AI Coach</string>
+    <string name="coach_mode_human">Human Partner</string>
+    <string name="coach_header_ai">Precision grammar, stress cues &amp; structured coaching</string>
+    <string name="coach_header_human">Natural conversation roleplay with gentle recasts</string>
+    <string name="coach_input_placeholder">Reply by typing or tap the mic…</string>
+    <string name="coach_send_content_desc">Send message</string>
+    <string name="coach_new_session_content_desc">Start new session</string>
+    <string name="coach_empty_title">Ready for a live conversation</string>
+    <string name="coach_empty_body">Pick a scenario above, then speak or type your opening line. FluentAI/human replies naturally and offers subtle feedback.</string>
+    <string name="coach_start_live">Live Voice</string>
+    <string name="coach_end_live">End Live</string>
+    <string name="coach_auto_speak">Auto-Speak</string>
+    <string name="coach_interrupt_speak">Speak now</string>
+    <string name="coach_resume_listening">Tap to speak</string>
+    <string name="coach_live_badge">LIVE VOICE</string>
+    <string name="hero_start_live_cta">Start Live Voice Call</string>
+    <string name="coach_pause_mic">Pause</string>
+    <string name="coach_replay_reply">Replay</string>
+    <string name="coach_translate_peek">Translate</string>
+    <string name="coach_hide_translation">Hide</string>
+    <string name="coach_suggested_replies">Try saying:</string>
+    <string name="coach_better_way">More natural:</string>
+    <string name="coach_session_summary_title">Live Session Recap</string>
+    <string name="coach_summary_turns">Turns</string>
+    <string name="coach_summary_fluency">Avg Fluency</string>
+    <string name="coach_summary_words">Words</string>
+    <string name="coach_summary_time">Duration</string>
+    <string name="coach_summary_highlights">Key Phrasing Upgrades</string>
+    <string name="coach_summary_continue">Keep Chatting</string>
+    <string name="coach_summary_new">New Session</string>
+    <string name="coach_done_speaking">Done · Send</string>
+    <string name="coach_waiting_to_finish">Keep speaking or tap Done…</string>
+    <string name="coach_patience_manual_hint">Take your time — tap Done when finished</string>
+    <string name="coach_history_content_desc">Live Talk history</string>
+    <string name="coach_accent_focus">Accent</string>
+    <string name="coach_shadow_prompt">Echo aloud:</string>
+    <string name="coach_play_natural">Natural speed</string>
+    <string name="coach_play_slow">Slow</string>
+    <string name="coach_play_slow_desc">Hear slowly for accent practice</string>
+    <string name="coach_thinking">Thinking…</string>
+    <string name="coach_you_label">You</string>
+    <string name="coach_customize_session">Customize</string>
+    <string name="coach_hide_options">Done</string>
+    <string name="coach_language_label">Practice language</string>
+    <string name="coach_scenario_label">Scenario</string>
+    <string name="live_history_title">Live Talk History</string>
+    <string name="live_history_search_placeholder">Search talks, scenarios, or messages…</string>
+    <string name="live_history_filter_all">All</string>
+    <string name="live_history_filter_voice">Live Voice</string>
+    <string name="live_history_filter_favorites">Favorites</string>
+    <string name="live_history_empty_title">No saved talks yet</string>
+    <string name="live_history_empty_body">Start a Live Voice call or chat with your coach. Your transcripts, fluency scores, and phrasing upgrades are saved here automatically.</string>
+    <string name="live_history_no_results">No matching talks found.</string>
+    <string name="live_history_resume">Resume Talk</string>
+    <string name="live_history_transcript">View Transcript</string>
+    <string name="live_history_hide_transcript">Hide Transcript</string>
+    <string name="live_history_turns_format">%1$d turns</string>
+    <string name="live_history_words_format">%1$d words</string>
+    <string name="live_history_voice_badge">Live Voice</string>
+    <string name="live_history_chat_badge">Coach Chat</string>
+
+    <!-- Phrasebook Tab -->
+    <string name="phrasebook_tab_phrases">Phrases</string>
+    <string name="phrasebook_tab_talks">Live Talks</string>
+    <string name="phrasebook_search_placeholder">Search phrases or translations…</string>
+    <string name="phrasebook_all">All</string>
+    <string name="phrasebook_favorites">Favorites</string>
+    <string name="phrasebook_empty_title">Your phrasebook is waiting</string>
+    <string name="phrasebook_empty_body">Speak or check a phrase in the Speak studio to automatically save corrections, pronunciation cues, and translations here.</string>
+    <string name="phrasebook_no_results">No matching phrases found.</string>
+    <string name="phrasebook_practice_again">Practice Again</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Studio Settings</string>
+    <string name="settings_source_language">Source Speech Language</string>
+    <string name="settings_target_languages">Simultaneous Target Languages (up to 6)</string>
+    <string name="settings_coach_style">Coaching Style</string>
+    <string name="settings_speech_options">Speech &amp; Audio</string>
+    <string name="settings_auto_analyze">Auto-analyze after speaking</string>
+    <string name="settings_auto_analyze_desc">Run grammar check &amp; translation when speech finishes</string>
+    <string name="settings_auto_speak">Auto-speak first translation</string>
+    <string name="settings_auto_speak_desc">Read the top translated phrase aloud automatically</string>
+    <string name="settings_tts_speed">Voice Playback Speed</string>
+    <string name="settings_appearance">Appearance</string>
+
+    <!-- Account & Google Sign-In / Sign-Up -->
+    <string name="auth_tab_signin">Sign in</string>
+    <string name="auth_tab_signup">Sign up</string>
+    <string name="auth_headline_signin">Welcome back.\nLet\'s keep speaking.</string>
+    <string name="auth_headline_signup">Speak naturally.\nCreate your studio.</string>
+    <string name="auth_subtitle_signin">Sign in with Google to continue your live coaching, pronunciation practice, and saved talks.</string>
+    <string name="auth_subtitle_signup">Get started in one tap with your Google account — no passwords needed.</string>
+    <string name="auth_feature_live">Live voice coach</string>
+    <string name="auth_feature_grammar">Grammar &amp; translation</string>
+    <string name="auth_feature_accent">Accent &amp; history</string>
+    <string name="auth_cta_signin">Sign in with Google</string>
+    <string name="auth_cta_signup">Sign up with Google</string>
+    <string name="auth_connecting">Connecting to Google…</string>
+    <string name="auth_secure_note">Secured with Google Sign-In · One-tap account setup</string>
+    <string name="auth_switch_to_signup">New here? Switch to Sign up</string>
+    <string name="auth_switch_to_signin">Already have an account? Switch to Sign in</string>
+    <string name="auth_error_no_activity">Unable to launch Google Sign-In from this screen.</string>
+    <string name="auth_error_missing_config">Google Sign-In configuration is missing. Please try again after setup.</string>
+    <string name="auth_error_unexpected">Unexpected credential response. Please try again.</string>
+    <string name="auth_error_generic">Google Sign-In could not be completed. Please try again.</string>
+    <string name="auth_hero_content_desc">FluentAI/human conversation studio preview</string>
+    <string name="account_section_title">Google Account</string>
+    <string name="account_signed_in_badge">Signed in with Google</string>
+    <string name="account_default_name">FluentAI Learner</string>
+    <string name="account_sign_out">Sign out</string>
+    <string name="account_sign_out_confirm_title">Sign out of FluentAI/human?</string>
+    <string name="account_sign_out_confirm_body">You can sign right back in anytime with your Google account. Your saved phrases and live talks stay safely on this device.</string>
+    <string name="account_cancel">Cancel</string>
+    <string name="account_avatar_content_desc">Google account and settings</string>
+
+    <!-- Navigation & Progress Dashboard -->
+    <string name="nav_progress">Progress</string>
+    <string name="progress_title">Your Progress</string>
+    <string name="progress_streak_days">%1$d-day streak</string>
+    <string name="progress_streak_start">Start your streak today</string>
+    <string name="progress_best_streak">Best: %1$d days</string>
+    <string name="progress_daily_goal">Daily Goal</string>
+    <string name="progress_goal_progress">%1$d / %2$d min</string>
+    <string name="progress_goal_done">Goal reached today</string>
+    <string name="progress_kpi_turns">Turns</string>
+    <string name="progress_kpi_fluency">Avg Fluency</string>
+    <string name="progress_kpi_words">Words</string>
+    <string name="progress_kpi_minutes">Total Min</string>
+    <string name="progress_trend_title">7-Day Fluency Trend</string>
+    <string name="progress_trend_empty">Complete a Speak check or Live Talk to chart your fluency trend.</string>
+    <string name="progress_weak_spots_title">Recurring Focus Areas</string>
+    <string name="progress_weak_spots_empty">Keep practicing to surface grammar and accent patterns to drill.</string>
+    <string name="progress_weak_spot_accent">Accent</string>
+    <string name="progress_weak_spot_category">Grammar</string>
+    <string name="progress_languages_title">Languages Practiced</string>
+    <string name="progress_cards_due">%1$d cards due</string>
+    <string name="progress_cards_mastered">%1$d mastered</string>
+    <string name="progress_review_cards">Review Cards</string>
+    <string name="progress_practice_coach">Practice in Coach</string>
+
+    <!-- CEFR & Custom Scenarios -->
+    <string name="coach_level_label">Proficiency level</string>
+    <string name="coach_add_custom_scenario">+ Custom</string>
+    <string name="custom_scenario_title">Create Custom Scenario</string>
+    <string name="custom_scenario_name_label">Scenario name</string>
+    <string name="custom_scenario_name_hint">e.g. Tech Job Interview</string>
+    <string name="custom_scenario_context_label">Roleplay situation</string>
+    <string name="custom_scenario_context_hint">Describe who the AI plays and what you want to practice…</string>
+    <string name="custom_scenario_starter_label">Opening line</string>
+    <string name="custom_scenario_starter_hint">What should the coach say first?</string>
+    <string name="custom_scenario_save">Save &amp; Start</string>
+    <string name="custom_scenario_delete">Delete scenario</string>
+    <string name="custom_scenario_empty_error">Please fill in a name, situation, and opening line.</string>
+
+    <!-- Flashcards (SM-2 Spaced Repetition) -->
+    <string name="phrasebook_tab_cards">Cards</string>
+    <string name="cards_empty_title">No flashcards yet</string>
+    <string name="cards_empty_body">Save phrases from your Phrasebook or import upgrades from your Live Talks to drill them aloud with spaced repetition.</string>
+    <string name="cards_import_history">Import from History</string>
+    <string name="cards_add_button">Add Card</string>
+    <string name="cards_save_to_cards">Add to Cards</string>
+    <string name="cards_saved_snackbar">Added to Flashcards</string>
+    <string name="cards_all_caught_up">All caught up for now</string>
+    <string name="cards_all_caught_up_body">You reviewed every due card. Practice a Live Talk or add more cards anytime.</string>
+    <string name="cards_due_header">%1$d due · %2$d total</string>
+    <string name="cards_say_it_label">Say this naturally:</string>
+    <string name="cards_reveal_answer">Show Phrase</string>
+    <string name="cards_speak_answer">Speak to Grade</string>
+    <string name="cards_listening">Listening…</string>
+    <string name="cards_next_review">Next in %1$dd</string>
+    <string name="cards_accuracy_score">%1$d%% match</string>
+    <string name="cards_new_title">New Flashcard</string>
+    <string name="cards_prompt_label">Cue or original wording</string>
+    <string name="cards_target_label">Natural phrase to speak</string>
+    <string name="cards_save">Save Card</string>
+
+    <!-- Side-by-Side Shadowing Drill -->
+    <string name="shadow_title">Shadowing Drill</string>
+    <string name="shadow_subtitle">Listen to the model, record your take, then compare side by side.</string>
+    <string name="shadow_model_section">Model Voice</string>
+    <string name="shadow_your_take_section">Your Recording</string>
+    <string name="shadow_record_button">Record Take</string>
+    <string name="shadow_stop_button">Stop</string>
+    <string name="shadow_play_mine">Play My Take</string>
+    <string name="shadow_stop_mine">Stop Take</string>
+    <string name="shadow_check_speech">Score Pronunciation</string>
+    <string name="shadow_missed_words">Focus words: %1$s</string>
+    <string name="shadow_perfect_match">Spot-on match across every word!</string>
+    <string name="shadow_button_short">Shadow</string>
+
+    <!-- Cloud Sync, Goals & Reminders -->
+    <string name="settings_sync_title">Cloud Sync</string>
+    <string name="settings_sync_idle">Syncs phrases, talks, scenarios &amp; cards automatically.</string>
+    <string name="settings_sync_syncing">Syncing with cloud…</string>
+    <string name="settings_sync_synced">Synced across devices</string>
+    <string name="settings_sync_now">Sync Now</string>
+    <string name="settings_cefr_level">Proficiency Level (CEFR)</string>
+    <string name="settings_goals_reminders">Daily Goal &amp; Reminders</string>
+    <string name="settings_daily_goal">Daily speaking goal</string>
+    <string name="settings_reminder_toggle">Daily practice reminder</string>
+    <string name="settings_reminder_desc">Gentle notification to protect your streak</string>
+    <string name="settings_reminder_time">Reminder time</string>
+    <string name="reminder_channel_name">Daily Practice Reminders</string>
+    <string name="reminder_channel_desc">Encouraging daily nudges to practice speaking and keep your streak alive.</string>
+    <string name="reminder_notif_title_streak">Keep your %1$d-day streak alive</string>
+    <string name="reminder_notif_title_default">Time for a quick speaking warm-up</string>
+    <string name="reminder_notif_body_cards">You have %1$d flashcards due. Jump into a 2-minute session.</string>
+    <string name="reminder_notif_body_default">Tap to start a relaxed Live Voice conversation.</string>
+    <string name="widget_label">FluentAI Quick Launch</string>
+    <string name="widget_description">See your speaking streak and jump straight into Live Voice.</string>
+    <string name="widget_stats_both">%1$d-day streak · %2$d cards due</string>
+    <string name="widget_stats_streak">%1$d-day streak · %2$d/%3$d min today</string>
+    <string name="widget_stats_cards">%1$d flashcards due · tap to speak</string>
+    <string name="widget_stats_default">Goal: %1$d min · tap to speak</string>
+    <string name="widget_stats_default_plain">Tap to start a quick Live Voice chat</string>
+</resources>
