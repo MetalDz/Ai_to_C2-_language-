@@ -62,8 +62,7 @@ class TextToSpeechManager(context: Context) {
                         }
 
                         override fun onDone(utteranceId: String?) {
-                            if (_activeUtteranceId.value == utteranceId) {
-                                _activeUtteranceId.value = null
+                            if (_activeUtteranceId.compareAndSet(utteranceId, null)) {
                                 _isSpeaking.value = false
                             }
                             if (!utteranceId.isNullOrEmpty()) {
@@ -73,8 +72,7 @@ class TextToSpeechManager(context: Context) {
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
-                            if (_activeUtteranceId.value == utteranceId) {
-                                _activeUtteranceId.value = null
+                            if (_activeUtteranceId.compareAndSet(utteranceId, null)) {
                                 _isSpeaking.value = false
                             }
                             if (!utteranceId.isNullOrEmpty()) {
@@ -84,8 +82,7 @@ class TextToSpeechManager(context: Context) {
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
                             Log.w(TAG, "TTS error ($errorCode) for utterance=$utteranceId")
-                            if (_activeUtteranceId.value == utteranceId) {
-                                _activeUtteranceId.value = null
+                            if (_activeUtteranceId.compareAndSet(utteranceId, null)) {
                                 _isSpeaking.value = false
                             }
                             if (!utteranceId.isNullOrEmpty()) {
@@ -94,8 +91,7 @@ class TextToSpeechManager(context: Context) {
                         }
 
                         override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                            if (_activeUtteranceId.value == utteranceId) {
-                                _activeUtteranceId.value = null
+                            if (_activeUtteranceId.compareAndSet(utteranceId, null)) {
                                 _isSpeaking.value = false
                             }
                         }
@@ -322,6 +318,8 @@ class TextToSpeechManager(context: Context) {
                 _isSpeaking.value = true
             } else {
                 Log.w(TAG, "engine.speak returned status=$status for id=${item.utteranceId}")
+                _activeUtteranceId.value = null
+                _isSpeaking.value = false
                 _utteranceCompleted.tryEmit(UtteranceEvent(item.utteranceId, succeeded = false))
             }
         } catch (e: Exception) {

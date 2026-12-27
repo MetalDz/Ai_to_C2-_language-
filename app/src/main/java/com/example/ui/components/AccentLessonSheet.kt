@@ -24,11 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,7 +61,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import com.example.R
 import com.example.model.AccentDrillItem
 import com.example.model.AccentEvaluationResult
@@ -97,13 +97,13 @@ fun AccentLessonSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val recorder = remember(context) { VoiceRecorderManager(context.applicationContext) }
     val isRecording by recorder.isRecording.collectAsStateWithLifecycle()
     val isPlayingBack by recorder.isPlayingBack.collectAsStateWithLifecycle()
     val hasRecording by recorder.hasRecording.collectAsStateWithLifecycle()
-    val amplitude by recorder.amplitude.collectAsStateWithLifecycle()
-    val elapsedSeconds by recorder.elapsedSeconds.collectAsStateWithLifecycle()
     val recorderError by recorder.errorMessage.collectAsStateWithLifecycle()
+    var autoStopTriggered by remember { mutableStateOf(false) }
 
     DisposableEffect(recorder) {
         onDispose { recorder.destroy() }
@@ -111,18 +111,28 @@ fun AccentLessonSheet(
 
     // Clear previous take whenever the user switches to a different sound/item in this lesson
     LaunchedEffect(state.lesson.id, state.selectedItemIndex) {
+        autoStopTriggered = false
         recorder.clearRecording()
     }
 
-    // Safety auto-stop + submit at 20s to keep inline audio payload tiny and snappy
-    LaunchedEffect(isRecording, elapsedSeconds) {
-        if (isRecording && elapsedSeconds >= MAX_RECORD_SECONDS) {
-            val contentReady = state.contentState as? AccentLessonContentState.Ready
-            val currentItem = contentReady?.content?.items?.getOrNull(state.selectedItemIndex)
-            recorder.stopRecording()
-            val bytes = recorder.readRecordingBytes()
-            if (bytes != null && currentItem != null) {
-                onSubmitAudio(bytes, currentItem, state.isEvaluatingOverrideText)
+    // Safety auto-stop + async submit at 20s to keep inline audio payload tiny and snappy
+    LaunchedEffect(isRecording) {
+        if (!isRecording) {
+            autoStopTriggered = false
+            return@LaunchedEffect
+        }
+        recorder.elapsedSeconds.collect { secs ->
+            if (secs >= MAX_RECORD_SECONDS && !autoStopTriggered) {
+                autoStopTriggered = true
+                val contentReady = state.contentState as? AccentLessonContentState.Ready
+                val currentItem = contentReady?.content?.items?.getOrNull(state.selectedItemIndex)
+                recorder.stopRecording()
+                val bytes = recorder.readRecordingBytesAsync()
+                if (bytes != null && currentItem != null) {
+                    onSubmitAudio(bytes, currentItem, null)
+                } else {
+                    recorder.setErrorMessage("Recording was too short. Hold closer to the mic and try again.")
+                }
             }
         }
     }
@@ -183,7 +193,7 @@ fun AccentLessonSheet(
                     modifier = Modifier.testTag("accent_lesson_close"),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = AppIcons.Close,
                         contentDescription = stringResource(R.string.close_content_desc),
                     )
                 }
@@ -477,17 +487,10 @@ fun AccentLessonSheet(
                             modifier = Modifier.padding(16.dp),
                         ) {
                             if (isRecording) {
-                                AccentLiveBars(
-                                    amplitude = amplitude,
+                                AccentRecordingMeter(
+                                    amplitudeFlow = recorder.amplitude,
+                                    elapsedSecondsFlow = recorder.elapsedSeconds,
                                     barColor = FluentTheme.colors.recording,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(34.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.accent_recording_timer, elapsedSeconds, MAX_RECORD_SECONDS),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = FluentTheme.colors.recording,
                                 )
                             } else if (isAnalyzing) {
                                 CircularProgressIndicator(modifier = Modifier.size(28.dp))
@@ -505,12 +508,18 @@ fun AccentLessonSheet(
                                         if (!hasMicPermission) {
                                             onRequestMicPermission()
                                         } else if (isRecording) {
+                                            autoStopTriggered = true
                                             recorder.stopRecording()
-                                            val bytes = recorder.readRecordingBytes()
-                                            if (bytes != null) {
-                                                onSubmitAudio(bytes, activeItem, null)
+                                            scope.launch {
+                                                val bytes = recorder.readRecordingBytesAsync()
+                                                if (bytes != null) {
+                                                    onSubmitAudio(bytes, activeItem, null)
+                                                } else {
+                                                    recorder.setErrorMessage("Recording was too short. Speak clearly for at least a second and try again.")
+                                                }
                                             }
                                         } else {
+                                            autoStopTriggered = false
                                             onClearEvaluation()
                                             recorder.startRecording(
                                                 fileName = "accent_take.m4a",
@@ -564,7 +573,7 @@ fun AccentLessonSheet(
                                         .testTag("accent_play_my_take"),
                                 ) {
                                     Icon(
-                                        imageVector = if (isPlayingBack) AppIcons.Stop else Icons.Rounded.PlayArrow,
+                                        imageVector = if (isPlayingBack) AppIcons.Stop else AppIcons.PlayArrow,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -608,8 +617,13 @@ fun AccentLessonSheet(
                                 if (hasRecording) {
                                     OutlinedButton(
                                         onClick = {
-                                            recorder.readRecordingBytes()?.let { bytes ->
-                                                onSubmitAudio(bytes, activeItem, null)
+                                            scope.launch {
+                                                val bytes = recorder.readRecordingBytesAsync()
+                                                if (bytes != null) {
+                                                    onSubmitAudio(bytes, activeItem, null)
+                                                } else {
+                                                    recorder.setErrorMessage("Recording is unavailable. Please record again.")
+                                                }
                                             }
                                         },
                                         modifier = Modifier.heightIn(min = 48.dp),
@@ -691,7 +705,7 @@ fun AccentLessonSheet(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    imageVector = AppIcons.AutoMirroredArrowForward,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -711,7 +725,7 @@ fun AccentLessonSheet(
                                     .heightIn(min = 48.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
+                                    imageVector = AppIcons.CheckCircle,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -868,7 +882,7 @@ private fun AccentEvaluationReportCard(
                             modifier = Modifier.padding(10.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
+                                imageVector = AppIcons.CheckCircle,
                                 contentDescription = null,
                                 tint = FluentTheme.colors.onSuccessContainer,
                                 modifier = Modifier.size(16.dp),
@@ -1004,6 +1018,28 @@ private fun AccentCorrectionCard(
             }
         }
     }
+}
+
+@Composable
+private fun AccentRecordingMeter(
+    amplitudeFlow: StateFlow<Float>,
+    elapsedSecondsFlow: StateFlow<Int>,
+    barColor: Color,
+) {
+    val amplitude by amplitudeFlow.collectAsStateWithLifecycle()
+    val elapsedSeconds by elapsedSecondsFlow.collectAsStateWithLifecycle()
+    AccentLiveBars(
+        amplitude = amplitude,
+        barColor = barColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(34.dp),
+    )
+    Text(
+        text = stringResource(R.string.accent_recording_timer, elapsedSeconds, MAX_RECORD_SECONDS),
+        style = MaterialTheme.typography.labelMedium,
+        color = barColor,
+    )
 }
 
 @Composable

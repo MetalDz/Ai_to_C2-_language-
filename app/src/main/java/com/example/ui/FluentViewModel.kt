@@ -2093,6 +2093,12 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openAccentLesson(lesson: AccentLesson) {
+        val language = _accentState.value.selectedLanguage
+        val progressMap = AccentCurriculum.progressMapForLanguage(accentProgress.value, language)
+        if (!AccentCurriculum.isLessonUnlocked(lesson, progressMap)) {
+            _toastMessage.value = "Complete the previous lesson first to unlock ${lesson.title}."
+            return
+        }
         if (_coachState.value.liveCallPhase != LiveCallPhase.OFF) {
             endLiveCall(showSummaryIfActive = false)
         }
@@ -2101,8 +2107,6 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         activeAccentLoadJob?.cancel()
         activeAccentEvalJob?.cancel()
 
-        val language = _accentState.value.selectedLanguage
-        val progressMap = AccentCurriculum.progressMapForLanguage(accentProgress.value, language)
         val existingProgress = progressMap[lesson.id]
         val nextLesson = AccentCurriculum.nextLessonAfter(lesson)
         val builtIn = AccentCurriculum.builtInContentIfAvailable(lesson, language)

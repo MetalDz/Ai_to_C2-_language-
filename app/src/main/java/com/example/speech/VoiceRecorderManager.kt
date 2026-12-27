@@ -16,9 +16,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val TAG = "VoiceRecorderManager"
+private const val MIN_VALID_AUDIO_BYTES = 512L
+private const val DEFAULT_MAX_AI_AUDIO_BYTES = 4 * 1024 * 1024
 
 class VoiceRecorderManager(private val context: Context) {
 
@@ -28,6 +31,7 @@ class VoiceRecorderManager(private val context: Context) {
     private var amplitudeJob: Job? = null
     private var playbackJob: Job? = null
     private var recordingFile: File? = null
+    private var recordingStartedAtMs: Long = 0L
 
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
@@ -87,14 +91,16 @@ class VoiceRecorderManager(private val context: Context) {
             mr.start()
             recorder = mr
             createdRecorder = null
+            recordingStartedAtMs = System.currentTimeMillis()
             _isRecording.value = true
             _hasRecording.value = false
             _elapsedSeconds.value = 0
 
-            val startedAt = System.currentTimeMillis()
+            val startedAt = recordingStartedAtMs
             amplitudeJob = scope.launch {
                 while (isActive && _isRecording.value) {
-                    val maxAmp = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+                    val activeRecorder = recorder ?: break
+                    val maxAmp = runCatching { activeRecorder.maxAmplitude }.getOrDefault(0)
                     _amplitude.value = (maxAmp / 22_000f).coerceIn(0.06f, 1f)
                     _elapsedSeconds.value = ((System.currentTimeMillis() - startedAt) / 1000L).toInt()
                     delay(80L)
@@ -108,10 +114,20 @@ class VoiceRecorderManager(private val context: Context) {
         }
     }
 
-    fun readRecordingBytes(): ByteArray? {
-        val file = recordingFile ?: return null
-        if (!file.exists() || file.length() < 512L) return null
-        return runCatching { file.readBytes() }.getOrNull()
+    /**
+     * Reads recorded audio bytes off the main thread with a strict size cap to avoid ANRs and OOMs.
+     */
+    suspend fun readRecordingBytesAsync(maxBytes: Int = DEFAULT_MAX_AI_AUDIO_BYTES): ByteArray? =
+        withContext(Dispatchers.IO) {
+            val file = recordingFile ?: return@withContext null
+            if (!file.exists()) return@withContext null
+            val len = file.length()
+            if (len < MIN_VALID_AUDIO_BYTES || len > maxBytes.toLong()) return@withContext null
+            runCatching { file.readBytes() }.getOrNull()
+        }
+
+    fun setErrorMessage(message: String?) {
+        _errorMessage.value = message
     }
 
     fun stopRecording() {
@@ -124,18 +140,27 @@ class VoiceRecorderManager(private val context: Context) {
         amplitudeJob = null
         val mr = recorder
         recorder = null
+        val hadTooShortDuration = _isRecording.value &&
+            (System.currentTimeMillis() - recordingStartedAtMs) < 250L
         _isRecording.value = false
         _amplitude.value = 0f
 
         if (mr != null) {
-            runCatching { mr.stop() }.onFailure { Log.w(TAG, "MediaRecorder stop warning", it) }
+            // MediaRecorder.stop() throws RuntimeException if called immediately after start().
+            if (!hadTooShortDuration) {
+                runCatching { mr.stop() }.onFailure { Log.w(TAG, "MediaRecorder stop warning", it) }
+            }
             runCatching { mr.release() }
         }
         val file = recordingFile
-        _hasRecording.value = keepFile && file != null && file.exists() && file.length() > 512L
-        if (!keepFile) {
+        val isValidFile = keepFile && !hadTooShortDuration &&
+            file != null && file.exists() && file.length() >= MIN_VALID_AUDIO_BYTES
+        _hasRecording.value = isValidFile
+        if (!keepFile || (keepFile && !isValidFile)) {
             runCatching { file?.delete() }
-            recordingFile = null
+            if (!keepFile) {
+                recordingFile = null
+            }
         }
     }
 
@@ -148,7 +173,7 @@ class VoiceRecorderManager(private val context: Context) {
             stopRecordingInternal(keepFile = true)
         }
         val file = recordingFile
-        if (file == null || !file.exists()) {
+        if (file == null || !file.exists() || file.length() < MIN_VALID_AUDIO_BYTES) {
             _errorMessage.value = "Record your take first to play it back."
             return
         }
@@ -166,24 +191,33 @@ class VoiceRecorderManager(private val context: Context) {
                     stopPlayback()
                     true
                 }
-                prepare()
-                start()
+                setOnPreparedListener { prepared ->
+                    if (player !== prepared) return@setOnPreparedListener
+                    runCatching {
+                        prepared.start()
+                        _isPlayingBack.value = true
+                        _playbackProgress.value = 0f
+                        playbackJob = scope.launch {
+                            while (isActive && _isPlayingBack.value) {
+                                val active = player ?: break
+                                val progress = runCatching {
+                                    val duration = active.duration.coerceAtLeast(1)
+                                    (active.currentPosition.toFloat() / duration).coerceIn(0f, 1f)
+                                }.getOrNull() ?: break
+                                _playbackProgress.value = progress
+                                delay(60L)
+                            }
+                        }
+                    }.onFailure { err ->
+                        Log.e(TAG, "Failed to start MediaPlayer", err)
+                        _errorMessage.value = "Couldn't play back recording."
+                        stopPlayback()
+                    }
+                }
+                prepareAsync()
             }
             player = mp
             createdPlayer = null
-            _isPlayingBack.value = true
-            _playbackProgress.value = 0f
-            playbackJob = scope.launch {
-                while (isActive && _isPlayingBack.value) {
-                    val active = player ?: break
-                    val progress = runCatching {
-                        val duration = active.duration.coerceAtLeast(1)
-                        (active.currentPosition.toFloat() / duration).coerceIn(0f, 1f)
-                    }.getOrNull() ?: break
-                    _playbackProgress.value = progress
-                    delay(60L)
-                }
-            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to play back recording", e)
             createdPlayer?.let { runCatching { it.release() } }

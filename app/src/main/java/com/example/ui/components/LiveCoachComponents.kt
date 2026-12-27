@@ -28,10 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -551,7 +547,7 @@ fun LiveConversationStage(
                             .testTag("live_done_send_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            imageVector = AppIcons.AutoMirroredSend,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -849,7 +845,7 @@ fun TurnFeedbackBadge(
             ) {
                 if (feedback.score >= 88) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = AppIcons.CheckCircle,
                         contentDescription = null,
                         tint = fg,
                         modifier = Modifier.size(13.dp),
@@ -1156,7 +1152,7 @@ fun LiveSessionSummarySheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    imageVector = AppIcons.AutoMirroredArrowForward,
                                     contentDescription = null,
                                     tint = FluentTheme.colors.success,
                                     modifier = Modifier.size(14.dp),

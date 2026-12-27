@@ -19,9 +19,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -166,7 +163,7 @@ fun SettingsBottomSheet(
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = AppIcons.Close,
                         contentDescription = stringResource(R.string.close_content_desc),
                     )
                 }
@@ -270,7 +267,7 @@ fun SettingsBottomSheet(
                         leadingIcon = if (selected) {
                             {
                                 Icon(
-                                    imageVector = Icons.Rounded.Check,
+                                    imageVector = AppIcons.Check,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -307,7 +304,7 @@ fun SettingsBottomSheet(
                         leadingIcon = if (selected) {
                             {
                                 Icon(
-                                    imageVector = Icons.Rounded.Check,
+                                    imageVector = AppIcons.Check,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )

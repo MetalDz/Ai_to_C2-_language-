@@ -82,16 +82,9 @@ class CloudSyncRepository(
                 }.sortedBy { it.title.lowercase() }
             }
             .catch { error ->
+                if (error is CancellationException) throw error
                 val fsError = error.findFirestoreException()
-                if (fsError != null) {
-                    handleFirestoreError(fsError, OperationType.LIST, path)
-                    emit(emptyList())
-                } else if (error is CancellationException) {
-                    throw error
-                } else {
-                    handleFirestoreError(error, OperationType.LIST, path)
-                    emit(emptyList())
-                }
+                handleFirestoreError(fsError ?: error, OperationType.LIST, path)
             }
     }
 
@@ -112,16 +105,9 @@ class CloudSyncRepository(
                 }.sortedBy { it.dueAtMs }
             }
             .catch { error ->
+                if (error is CancellationException) throw error
                 val fsError = error.findFirestoreException()
-                if (fsError != null) {
-                    handleFirestoreError(fsError, OperationType.LIST, path)
-                    emit(emptyList())
-                } else if (error is CancellationException) {
-                    throw error
-                } else {
-                    handleFirestoreError(error, OperationType.LIST, path)
-                    emit(emptyList())
-                }
+                handleFirestoreError(fsError ?: error, OperationType.LIST, path)
             }
     }
 
@@ -142,16 +128,9 @@ class CloudSyncRepository(
                 }
             }
             .catch { error ->
+                if (error is CancellationException) throw error
                 val fsError = error.findFirestoreException()
-                if (fsError != null) {
-                    handleFirestoreError(fsError, OperationType.LIST, path)
-                    emit(emptyList())
-                } else if (error is CancellationException) {
-                    throw error
-                } else {
-                    handleFirestoreError(error, OperationType.LIST, path)
-                    emit(emptyList())
-                }
+                handleFirestoreError(fsError ?: error, OperationType.LIST, path)
             }
     }
 
@@ -518,36 +497,39 @@ class CloudSyncRepository(
         val safeLessonId = lessonId.trim().take(40).ifBlank { "a0_l1" }
         val nowMs = System.currentTimeMillis()
         return try {
-            val snap = docRef.get().await()
-            if (!snap.exists()) {
-                val payload = mutableMapOf<String, Any?>(
-                    "languageCode" to language.bcp47.take(20),
-                    "lessonId" to safeLessonId,
-                    "cefrLevel" to level.code,
-                    "bestScore" to clampedScore,
-                    "attempts" to 1,
-                    "completed" to passed,
-                    "lastFeedbackTip" to safeTip,
-                    "completedAtMs" to if (passed) nowMs else null,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                ).filterValues { it != null }.mapValues { it.value as Any }
-                docRef.set(payload).await()
-            } else {
-                val prevBest = (snap.getLong("bestScore") ?: 0L).toInt().coerceIn(0, 100)
-                val prevAttempts = (snap.getLong("attempts") ?: 0L).toInt().coerceIn(0, 9999)
-                val prevCompleted = snap.getBoolean("completed") ?: false
-                val prevCompletedAt = snap.getLong("completedAtMs")
-                val patch = mutableMapOf<String, Any?>(
-                    "bestScore" to maxOf(prevBest, clampedScore),
-                    "attempts" to (prevAttempts + 1).coerceIn(1, 10000),
-                    "completed" to (prevCompleted || passed),
-                    "lastFeedbackTip" to safeTip,
-                    "completedAtMs" to (prevCompletedAt ?: if (passed) nowMs else null),
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                ).filterValues { it != null }.mapValues { it.value as Any }
-                docRef.update(patch).await()
-            }
+            db.runTransaction { tx ->
+                val snap = tx.get(docRef)
+                if (!snap.exists()) {
+                    val payload = mutableMapOf<String, Any?>(
+                        "languageCode" to language.bcp47.take(20),
+                        "lessonId" to safeLessonId,
+                        "cefrLevel" to level.code,
+                        "bestScore" to clampedScore,
+                        "attempts" to 1,
+                        "completed" to passed,
+                        "lastFeedbackTip" to safeTip,
+                        "completedAtMs" to if (passed) nowMs else null,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ).filterValues { it != null }.mapValues { it.value as Any }
+                    tx.set(docRef, payload)
+                } else {
+                    val prevBest = (snap.getLong("bestScore") ?: 0L).toInt().coerceIn(0, 100)
+                    val prevAttempts = (snap.getLong("attempts") ?: 0L).toInt().coerceIn(0, 9999)
+                    val prevCompleted = snap.getBoolean("completed") ?: false
+                    val prevCompletedAt = snap.getLong("completedAtMs")
+                    val patch = mutableMapOf<String, Any?>(
+                        "bestScore" to maxOf(prevBest, clampedScore),
+                        "attempts" to (prevAttempts + 1).coerceIn(1, 10000),
+                        "completed" to (prevCompleted || passed),
+                        "lastFeedbackTip" to safeTip,
+                        "completedAtMs" to (prevCompletedAt ?: if (passed) nowMs else null),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ).filterValues { it != null }.mapValues { it.value as Any }
+                    tx.update(docRef, patch)
+                }
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -563,12 +545,15 @@ class CloudSyncRepository(
         path: String,
     ): Result<Unit> {
         return try {
-            val snap = docRef.get().await()
-            if (snap.exists()) {
-                docRef.update(payload).await()
-            } else {
-                docRef.set(payload + ("createdAt" to FieldValue.serverTimestamp())).await()
-            }
+            db.runTransaction { tx ->
+                val snap = tx.get(docRef)
+                if (snap.exists()) {
+                    tx.update(docRef, payload)
+                } else {
+                    tx.set(docRef, payload + ("createdAt" to FieldValue.serverTimestamp()))
+                }
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

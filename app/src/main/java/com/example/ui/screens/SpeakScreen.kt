@@ -32,10 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -270,7 +266,7 @@ fun SpeakScreen(
                                     modifier = Modifier.testTag("clear_input_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Clear,
+                                        imageVector = AppIcons.Clear,
                                         contentDescription = stringResource(R.string.clear_text),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
@@ -311,7 +307,7 @@ fun SpeakScreen(
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Info,
+                                    imageVector = AppIcons.Info,
                                     contentDescription = null,
                                     tint = FluentTheme.colors.onWarningContainer,
                                     modifier = Modifier.size(16.dp),
@@ -547,7 +543,7 @@ fun SpeakScreen(
                             .padding(vertical = 4.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
+                            imageVector = AppIcons.CheckCircle,
                             contentDescription = null,
                             tint = FluentTheme.colors.success,
                             modifier = Modifier.size(15.dp),
@@ -813,7 +809,7 @@ private fun CorrectedResultCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
+                            imageVector = AppIcons.CheckCircle,
                             contentDescription = null,
                             tint = FluentTheme.colors.success,
                             modifier = Modifier.size(16.dp),

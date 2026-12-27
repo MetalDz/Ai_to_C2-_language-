@@ -23,11 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
@@ -245,7 +240,7 @@ fun PhrasebookScreen(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.Search,
+                            imageVector = AppIcons.Search,
                             contentDescription = null,
                         )
                     },
@@ -253,7 +248,7 @@ fun PhrasebookScreen(
                         {
                             IconButton(onClick = { searchQuery = "" }) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Clear,
+                                    imageVector = AppIcons.Clear,
                                     contentDescription = stringResource(R.string.clear_text),
                                 )
                             }
@@ -289,7 +284,7 @@ fun PhrasebookScreen(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = if (favoritesOnly) Icons.Rounded.Star else AppIcons.StarOutline,
+                                imageVector = if (favoritesOnly) AppIcons.Star else AppIcons.StarOutline,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -443,7 +438,7 @@ private fun PhrasebookItemCard(
                 FluencyScoreBadge(score = entity.fluencyScore)
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
-                        imageVector = if (entity.isFavorite) Icons.Rounded.Star else AppIcons.StarOutline,
+                        imageVector = if (entity.isFavorite) AppIcons.Star else AppIcons.StarOutline,
                         contentDescription = stringResource(R.string.favorite_content_desc),
                         tint = if (entity.isFavorite) FluentTheme.colors.warning else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
@@ -545,7 +540,7 @@ private fun PhrasebookItemCard(
                                 .height(48.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
+                                imageVector = AppIcons.PlayArrow,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )

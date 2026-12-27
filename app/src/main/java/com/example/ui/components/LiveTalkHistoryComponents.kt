@@ -22,12 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -117,7 +111,7 @@ fun LiveTalkHistorySheet(
                     modifier = Modifier.testTag("live_history_close_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = AppIcons.Close,
                         contentDescription = stringResource(R.string.close_content_desc),
                     )
                 }
@@ -209,7 +203,7 @@ fun LiveTalkHistoryList(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Rounded.Search,
+                        imageVector = AppIcons.Search,
                         contentDescription = null,
                     )
                 },
@@ -217,7 +211,7 @@ fun LiveTalkHistoryList(
                     {
                         IconButton(onClick = { searchQuery = "" }) {
                             Icon(
-                                imageVector = Icons.Rounded.Clear,
+                                imageVector = AppIcons.Clear,
                                 contentDescription = stringResource(R.string.clear_text),
                             )
                         }
@@ -275,7 +269,7 @@ fun LiveTalkHistoryList(
                     leadingIcon = {
                         Icon(
                             imageVector = if (filter == TalkHistoryFilter.FAVORITES) {
-                                Icons.Rounded.Star
+                                AppIcons.Star
                             } else {
                                 AppIcons.StarOutline
                             },
@@ -472,7 +466,7 @@ private fun LiveTalkHistoryCard(
                 }
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
-                        imageVector = if (entity.isFavorite) Icons.Rounded.Star else AppIcons.StarOutline,
+                        imageVector = if (entity.isFavorite) AppIcons.Star else AppIcons.StarOutline,
                         contentDescription = stringResource(R.string.favorite_content_desc),
                         tint = if (entity.isFavorite) {
                             FluentTheme.colors.warning
@@ -579,7 +573,7 @@ private fun LiveTalkHistoryCard(
                                 .testTag("live_talk_resume_${entity.id}"),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
+                                imageVector = AppIcons.PlayArrow,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )

@@ -26,9 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -277,7 +274,7 @@ fun FluencyScoreBadge(
         ) {
             if (score >= 90) {
                 Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
+                    imageVector = AppIcons.CheckCircle,
                     contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(13.dp),
@@ -333,7 +330,7 @@ fun CorrectionDiffRow(
                         color = FluentTheme.colors.recording,
                     )
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        imageVector = AppIcons.AutoMirroredArrowForward,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(14.dp),

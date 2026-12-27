@@ -27,10 +27,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -445,7 +441,7 @@ private fun AccentHeroCard(
                     .testTag("accent_continue_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
+                    imageVector = AppIcons.PlayArrow,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -459,7 +455,7 @@ private fun AccentHeroCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    imageVector = AppIcons.AutoMirroredArrowForward,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -514,7 +510,7 @@ private fun AccentStageChip(
                 )
                 if (summary.isComplete) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = AppIcons.CheckCircle,
                         contentDescription = null,
                         tint = contentColor,
                         modifier = Modifier.size(13.dp),
@@ -583,7 +579,7 @@ private fun AccentLessonPathCard(
             ) {
                 when {
                     completed -> Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = AppIcons.CheckCircle,
                         contentDescription = stringResource(R.string.accent_lesson_completed_desc),
                         tint = nodeIconColor,
                         modifier = Modifier.size(18.dp),
@@ -713,7 +709,7 @@ private fun AccentLessonPathCard(
                     }
                     isUnlocked -> {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            imageVector = AppIcons.AutoMirroredArrowForward,
                             contentDescription = stringResource(R.string.accent_start_lesson_desc),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp),

@@ -80,6 +80,8 @@ android {
         "META-INF/DEPENDENCIES",
         "META-INF/LICENSE*",
         "META-INF/NOTICE*",
+        "META-INF/*.version",
+        "META-INF/androidx/**/*.version",
         "**/*.proto",
       )
     }
@@ -107,8 +109,8 @@ dependencies {
   // implementation(libs.androidx.camera.core)
   // implementation(libs.androidx.camera.lifecycle)
   // implementation(libs.androidx.camera.view)
-  implementation(libs.androidx.compose.material.icons.core)
-  // Replaced with minimal bundled AppIcons.kt subset to save ~84 MB jar / dex bloat:
+  // Replaced completely with minimal bundled AppIcons.kt subset:
+  // implementation(libs.androidx.compose.material.icons.core)
   // implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
@@ -135,7 +137,7 @@ dependencies {
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
   implementation(libs.firebase.appcheck.recaptcha)
-  implementation(libs.firebase.appcheck.debug)
+  debugImplementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   // Transitively pulled by kotlinx-coroutines-android:
   // implementation(libs.kotlinx.coroutines.core)

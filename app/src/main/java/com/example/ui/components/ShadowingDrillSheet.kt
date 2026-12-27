@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -85,9 +81,6 @@ fun ShadowingDrillSheet(
     val isRecording by recorder.isRecording.collectAsStateWithLifecycle()
     val isPlayingBack by recorder.isPlayingBack.collectAsStateWithLifecycle()
     val hasRecording by recorder.hasRecording.collectAsStateWithLifecycle()
-    val amplitude by recorder.amplitude.collectAsStateWithLifecycle()
-    val elapsedSeconds by recorder.elapsedSeconds.collectAsStateWithLifecycle()
-    val playbackProgress by recorder.playbackProgress.collectAsStateWithLifecycle()
     val recorderError by recorder.errorMessage.collectAsStateWithLifecycle()
 
     DisposableEffect(recorder) {
@@ -131,7 +124,7 @@ fun ShadowingDrillSheet(
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = AppIcons.Close,
                         contentDescription = stringResource(R.string.close_content_desc),
                     )
                 }
@@ -236,56 +229,15 @@ fun ShadowingDrillSheet(
             Spacer(modifier = Modifier.height(8.dp))
 
             if (isRecording) {
-                val barColor = FluentTheme.colors.recording
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = barColor.copy(alpha = 0.12f),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        Canvas(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(26.dp),
-                        ) {
-                            val bars = 18
-                            val gap = 4.dp.toPx()
-                            val barW = ((size.width - gap * (bars - 1)) / bars).coerceAtLeast(2.dp.toPx())
-                            val midY = size.height / 2f
-                            for (i in 0 until bars) {
-                                val dist = kotlin.math.abs(i - bars / 2f) / (bars / 2f)
-                                val factor = ((1f - dist * 0.6f) * amplitude).coerceIn(0.14f, 0.96f)
-                                val h = size.height * factor
-                                drawRoundRect(
-                                    color = barColor,
-                                    topLeft = Offset(i * (barW + gap), midY - h / 2f),
-                                    size = Size(barW, h),
-                                    cornerRadius = CornerRadius(barW / 2f, barW / 2f),
-                                )
-                            }
-                        }
-                        Text(
-                            text = formatElapsed(elapsedSeconds.toLong()),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = barColor,
-                        )
-                    }
-                }
+                ShadowRecordingMeter(
+                    amplitudeFlow = recorder.amplitude,
+                    elapsedSecondsFlow = recorder.elapsedSeconds,
+                )
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
             if (isPlayingBack) {
-                LinearProgressIndicator(
-                    progress = { playbackProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(99.dp)),
-                )
+                ShadowPlaybackBar(progressFlow = recorder.playbackProgress)
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
@@ -333,7 +285,7 @@ fun ShadowingDrillSheet(
                         .testTag("shadow_drill_play_mine_btn"),
                 ) {
                     Icon(
-                        imageVector = if (isPlayingBack) AppIcons.Stop else Icons.Rounded.PlayArrow,
+                        imageVector = if (isPlayingBack) AppIcons.Stop else AppIcons.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -422,7 +374,7 @@ fun ShadowComparisonCard(
             ) {
                 if (isGreat) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = AppIcons.CheckCircle,
                         contentDescription = null,
                         tint = badgeFg,
                         modifier = Modifier.size(18.dp),
@@ -473,4 +425,66 @@ fun ShadowComparisonCard(
             )
         }
     }
+}
+
+@Composable
+private fun ShadowRecordingMeter(
+    amplitudeFlow: StateFlow<Float>,
+    elapsedSecondsFlow: StateFlow<Int>,
+) {
+    val amplitude by amplitudeFlow.collectAsStateWithLifecycle()
+    val elapsedSeconds by elapsedSecondsFlow.collectAsStateWithLifecycle()
+    val barColor = FluentTheme.colors.recording
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = barColor.copy(alpha = 0.12f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(26.dp),
+            ) {
+                val bars = 18
+                val gap = 4.dp.toPx()
+                val barW = ((size.width - gap * (bars - 1)) / bars).coerceAtLeast(2.dp.toPx())
+                val midY = size.height / 2f
+                for (i in 0 until bars) {
+                    val dist = kotlin.math.abs(i - bars / 2f) / (bars / 2f)
+                    val factor = ((1f - dist * 0.6f) * amplitude).coerceIn(0.14f, 0.96f)
+                    val h = size.height * factor
+                    drawRoundRect(
+                        color = barColor,
+                        topLeft = Offset(i * (barW + gap), midY - h / 2f),
+                        size = Size(barW, h),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f),
+                    )
+                }
+            }
+            Text(
+                text = formatElapsed(elapsedSeconds.toLong()),
+                style = MaterialTheme.typography.labelLarge,
+                color = barColor,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShadowPlaybackBar(
+    progressFlow: StateFlow<Float>,
+) {
+    val playbackProgress by progressFlow.collectAsStateWithLifecycle()
+    LinearProgressIndicator(
+        progress = { playbackProgress },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(99.dp)),
+    )
 }

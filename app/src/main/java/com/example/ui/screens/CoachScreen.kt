@@ -30,9 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -216,7 +213,7 @@ fun CoachScreen(
                         modifier = Modifier.testTag("coach_reset_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
+                            imageVector = AppIcons.Refresh,
                             contentDescription = stringResource(R.string.coach_new_session_content_desc),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp),
@@ -739,7 +736,7 @@ fun CoachScreen(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    imageVector = AppIcons.AutoMirroredSend,
                                     contentDescription = stringResource(R.string.coach_send_content_desc),
                                     modifier = Modifier.size(20.dp),
                                 )

@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -128,7 +124,7 @@ fun FlashcardsSection(
                     .testTag("cards_add_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Add,
+                    imageVector = AppIcons.Add,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -232,7 +228,7 @@ fun FlashcardsSection(
                                 modifier = Modifier.padding(20.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
+                                    imageVector = AppIcons.CheckCircle,
                                     contentDescription = null,
                                     tint = FluentTheme.colors.onSuccessContainer,
                                     modifier = Modifier.size(32.dp),
@@ -580,7 +576,7 @@ private fun CreateFlashcardSheet(
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_content_desc))
+                    Icon(AppIcons.Close, contentDescription = stringResource(R.string.close_content_desc))
                 }
             }
             Spacer(modifier = Modifier.height(10.dp))
