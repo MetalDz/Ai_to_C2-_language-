@@ -50,12 +50,15 @@ class VoiceRecorderManager(private val context: Context) {
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    fun startRecording() {
+    fun startRecording(
+        fileName: String = "shadow_take.m4a",
+        compactForAi: Boolean = false,
+    ) {
         stopPlayback()
         stopRecordingInternal(keepFile = false)
         _errorMessage.value = null
 
-        val outFile = File(context.cacheDir, "shadow_take.m4a")
+        val outFile = File(context.cacheDir, fileName)
         if (outFile.exists()) outFile.delete()
         recordingFile = outFile
 
@@ -71,8 +74,14 @@ class VoiceRecorderManager(private val context: Context) {
             mr.setAudioSource(MediaRecorder.AudioSource.MIC)
             mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            mr.setAudioEncodingBitRate(96_000)
-            mr.setAudioSamplingRate(44_100)
+            if (compactForAi) {
+                mr.setAudioChannels(1)
+                mr.setAudioEncodingBitRate(48_000)
+                mr.setAudioSamplingRate(16_000)
+            } else {
+                mr.setAudioEncodingBitRate(96_000)
+                mr.setAudioSamplingRate(44_100)
+            }
             mr.setOutputFile(outFile.absolutePath)
             mr.prepare()
             mr.start()
@@ -97,6 +106,12 @@ class VoiceRecorderManager(private val context: Context) {
             _errorMessage.value = "Could not start recording on this device."
             stopRecordingInternal(keepFile = false)
         }
+    }
+
+    fun readRecordingBytes(): ByteArray? {
+        val file = recordingFile ?: return null
+        if (!file.exists() || file.length() < 512L) return null
+        return runCatching { file.readBytes() }.getOrNull()
     }
 
     fun stopRecording() {

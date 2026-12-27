@@ -114,6 +114,22 @@ function validSettingsPayload(overrides = {}) {
   };
 }
 
+function validAccentProgressPayload(overrides = {}) {
+  return {
+    languageCode: "en-US",
+    lessonId: "a0_l1",
+    cefrLevel: "A0",
+    bestScore: 84,
+    attempts: 1,
+    completed: true,
+    lastFeedbackTip: "Keep your tongue tip gently between teeth for TH.",
+    completedAtMs: 1735000300000,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
 before(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: PROJECT_ID,
@@ -153,6 +169,7 @@ test("Cross-user isolation prevents reading, listing, writing, and deleting", as
   await assertSucceeds(setDoc(doc(aliceDb, "users/alice/flashcards/c_1"), validFlashcardPayload()));
   await assertSucceeds(setDoc(doc(aliceDb, "users/alice/customScenarios/sc_1"), validCustomScenarioPayload()));
   await assertSucceeds(setDoc(doc(aliceDb, "users/alice/settings/profile"), validSettingsPayload()));
+  await assertSucceeds(setDoc(doc(aliceDb, "users/alice/accentProgress/en_a0_l1"), validAccentProgressPayload()));
 
   await assertFails(getDoc(doc(bobDb, "users/alice/phrases/p_1")));
   await assertFails(getDocs(collection(bobDb, "users/alice/phrases")));
@@ -161,6 +178,8 @@ test("Cross-user isolation prevents reading, listing, writing, and deleting", as
   await assertFails(getDoc(doc(bobDb, "users/alice/flashcards/c_1")));
   await assertFails(getDoc(doc(bobDb, "users/alice/customScenarios/sc_1")));
   await assertFails(getDoc(doc(bobDb, "users/alice/settings/profile")));
+  await assertFails(getDoc(doc(bobDb, "users/alice/accentProgress/en_a0_l1")));
+  await assertFails(getDocs(collection(bobDb, "users/alice/accentProgress")));
 });
 
 test("Phrases CRUD, immutable createdAt, extra field rejection, and bounds", async () => {
@@ -272,5 +291,33 @@ test("Settings profile CRUD, docId restriction, list denial, and bounds", async 
   await assertFails(updateDoc(ref, { reminderHour: 24, updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(ref, { themeMode: "PURPLE", updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(ref, { createdAt: Timestamp.fromMillis(1), updatedAt: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(ref));
+});
+
+test("AccentProgress CRUD, A0-C2 enum, immutable identity fields, and bounds", async () => {
+  const db = testEnv.authenticatedContext("alice").firestore(DB_ID);
+  const ref = doc(db, "users/alice/accentProgress/en_a0_l1");
+
+  await assertSucceeds(setDoc(ref, validAccentProgressPayload()));
+  const withoutOptionals = validAccentProgressPayload({ completed: false, lessonId: "a0_l2" });
+  delete withoutOptionals.lastFeedbackTip;
+  delete withoutOptionals.completedAtMs;
+  await assertSucceeds(setDoc(doc(db, "users/alice/accentProgress/en_a0_l2"), withoutOptionals));
+
+  await assertSucceeds(
+    updateDoc(ref, {
+      bestScore: 94,
+      attempts: 2,
+      completed: true,
+      lastFeedbackTip: "Great smooth R sound!",
+      updatedAt: serverTimestamp(),
+    }),
+  );
+
+  // Reject out-of-range score, invalid CEFR level, and immutable lessonId tamper
+  await assertFails(setDoc(doc(db, "users/alice/accentProgress/en_bad1"), validAccentProgressPayload({ bestScore: 105 })));
+  await assertFails(setDoc(doc(db, "users/alice/accentProgress/en_bad2"), validAccentProgressPayload({ cefrLevel: "D1" })));
+  await assertFails(updateDoc(ref, { lessonId: "c2_l4", updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(ref, { attempts: 0, updatedAt: serverTimestamp() }));
   await assertSucceeds(deleteDoc(ref));
 });

@@ -3,6 +3,7 @@
 
     <!-- Navigation -->
     <string name="nav_speak">Speak</string>
+    <string name="nav_accent">Accent</string>
     <string name="nav_coach">Coach</string>
     <string name="nav_history">Phrasebook</string>
 
@@ -265,4 +266,33 @@
     <string name="widget_stats_cards">%1$d flashcards due · tap to speak</string>
     <string name="widget_stats_default">Goal: %1$d min · tap to speak</string>
     <string name="widget_stats_default_plain">Tap to start a quick Live Voice chat</string>
+
+    <!-- Accent Path (A0 Alphabet & Sounds → C2 Mastery) -->
+    <string name="accent_eyebrow">AI ACCENT PATH · A0 → C2</string>
+    <string name="accent_hero_title">From first sounds\nto native mastery.</string>
+    <string name="accent_language_label">Target accent</string>
+    <string name="accent_roadmap_title">Your A0 → C2 Roadmap</string>
+    <string name="accent_total_progress">%1$d of %2$d lessons</string>
+    <string name="accent_how_it_works">Listen to each sound, record your voice, get live AI mouth &amp; stress feedback, and pass to unlock the next lesson.</string>
+    <string name="accent_lesson_completed_desc">Completed lesson</string>
+    <string name="accent_lesson_locked_desc">Complete the previous lesson to unlock</string>
+    <string name="accent_next_badge">NEXT</string>
+    <string name="accent_start_lesson_desc">Start lesson</string>
+    <string name="accent_loading_lesson">Crafting your %1$s accent lesson…</string>
+    <string name="accent_slow_button">Slow</string>
+    <string name="accent_recording_timer">Recording… %1$d / %2$ds</string>
+    <string name="accent_ai_analyzing">AI coach is listening to your accent…</string>
+    <string name="accent_stop_and_check">Stop &amp; Check Accent</string>
+    <string name="accent_tap_to_speak">Tap to Speak &amp; Get Checked</string>
+    <string name="accent_next_sound">Next Sound</string>
+    <string name="accent_next_lesson">Next Lesson</string>
+    <string name="accent_c2_complete_cta">Finish C2 Mastery</string>
+    <string name="accent_level_up_banner">Level unlocked! You reached %1$s</string>
+    <string name="accent_passed_badge">Lesson Passed</string>
+    <string name="accent_need_score">Score %1$d%%+ to unlock the next lesson</string>
+    <string name="accent_heard_as">Heard as: “%1$s”</string>
+    <string name="accent_clarity_label">Clarity</string>
+    <string name="accent_rhythm_label">Rhythm</string>
+    <string name="accent_intonation_label">Intonation</string>
+    <string name="accent_corrections_header">Sound-by-Sound Fixes</string>
 </resources>

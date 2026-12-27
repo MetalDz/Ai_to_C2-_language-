@@ -41,6 +41,10 @@ service cloud.firestore {
       return value is string && value in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
     }
 
+    function isAccentLevel(value) {
+      return value is string && value in ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+    }
+
     // --- Entity Validators ---
     function isValidPhrase(data) {
       return data.originalText is string && data.originalText.size() >= 1 && data.originalText.size() <= 4000 &&
@@ -116,6 +120,19 @@ service cloud.firestore {
              data.themeMode is string && data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
              data.autoAnalyze is bool &&
              data.autoSpeak is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAccentProgress(data) {
+      return data.languageCode is string && data.languageCode.size() >= 2 && data.languageCode.size() <= 20 &&
+             data.lessonId is string && data.lessonId.size() >= 1 && data.lessonId.size() <= 40 &&
+             isAccentLevel(data.cefrLevel) &&
+             data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100 &&
+             data.attempts is int && data.attempts >= 1 && data.attempts <= 10000 &&
+             data.completed is bool &&
+             (!('lastFeedbackTip' in data) || data.lastFeedbackTip == null || (data.lastFeedbackTip is string && data.lastFeedbackTip.size() <= 400)) &&
+             (!('completedAtMs' in data) || data.completedAtMs == null || (data.completedAtMs is int && data.completedAtMs >= 0)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -268,6 +285,35 @@ service cloud.firestore {
                            'autoSpeak', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && docId == 'profile';
+      }
+
+      match /accentProgress/{progressId} {
+        allow get: if isOwner(userId) && isValidId(progressId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(progressId) &&
+                         incoming().keys().hasAll([
+                           'languageCode', 'lessonId', 'cefrLevel', 'bestScore',
+                           'attempts', 'completed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'languageCode', 'lessonId', 'cefrLevel', 'bestScore',
+                           'attempts', 'completed', 'lastFeedbackTip', 'completedAtMs',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAccentProgress(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(progressId) &&
+                         isValidAccentProgress(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().languageCode == existing().languageCode &&
+                         incoming().lessonId == existing().lessonId &&
+                         incoming().cefrLevel == existing().cefrLevel &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'bestScore', 'attempts', 'completed',
+                           'lastFeedbackTip', 'completedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(progressId);
       }
     }
   }

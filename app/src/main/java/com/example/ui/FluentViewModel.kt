@@ -4,6 +4,8 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AccentCurriculum
+import com.example.data.AiAccentRepository
 import com.example.data.AiLanguageRepository
 import com.example.data.LiveTalkRepository
 import com.example.data.PreferencesRepository
@@ -15,6 +17,14 @@ import com.example.data.local.PracticeSessionEntity
 import com.example.data.local.buildLiveTalkEntity
 import com.example.data.local.toAnalysisResult
 import com.example.data.local.toEntity
+import com.example.model.AccentDrillItem
+import com.example.model.AccentEvaluationState
+import com.example.model.AccentLesson
+import com.example.model.AccentLessonContentState
+import com.example.model.AccentLessonProgress
+import com.example.model.AccentLevel
+import com.example.model.AccentStudioState
+import com.example.model.ActiveAccentLessonState
 import com.example.model.CefrLevel
 import com.example.model.CloudSyncStatus
 import com.example.model.CoachMessage
@@ -69,6 +79,7 @@ private val WHITESPACE_REGEX = Regex("\\s+")
 
 enum class AppTab {
     SPEAK,
+    ACCENT,
     COACH,
     PHRASEBOOK,
     PROGRESS,
@@ -136,6 +147,7 @@ data class CoachUiState(
 class FluentViewModel(application: Application) : AndroidViewModel(application) {
 
     private val aiRepository = AiLanguageRepository()
+    private val accentRepository = AiAccentRepository()
     private val preferencesRepository = PreferencesRepository(application)
     private val cloudSync = CloudSyncRepository(application)
     private val database = PracticeDatabase.getInstance(application)
@@ -147,6 +159,8 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
 
     private var activeAnalysisJob: Job? = null
     private var activeCoachJob: Job? = null
+    private var activeAccentLoadJob: Job? = null
+    private var activeAccentEvalJob: Job? = null
     private var autoResumeListenJob: Job? = null
     private var pendingSendJob: Job? = null
     private var liveTimerJob: Job? = null
@@ -199,6 +213,16 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = emptyList(),
         )
+
+    val accentProgress: StateFlow<List<AccentLessonProgress>> = cloudSync.observeAccentProgress(currentUid)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyList(),
+        )
+
+    private val _accentState = MutableStateFlow(AccentStudioState())
+    val accentState: StateFlow<AccentStudioState> = _accentState.asStateFlow()
 
     val progressSnapshot: StateFlow<ProgressSnapshot> = combine(
         phrasebookSessions,
@@ -2048,6 +2072,324 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // --- Accent Path (A0 Alphabet & Sounds -> C2 Mastery) ---
+
+    fun selectAccentLanguage(language: SpeechLanguage) {
+        if (_accentState.value.selectedLanguage == language) return
+        activeAccentLoadJob?.cancel()
+        activeAccentEvalJob?.cancel()
+        ttsManager.stop()
+        val progressMap = AccentCurriculum.progressMapForLanguage(accentProgress.value, language)
+        val recommendedLevel = AccentCurriculum.currentLevel(progressMap)
+        _accentState.value = AccentStudioState(
+            selectedLanguage = language,
+            selectedLevelFilter = recommendedLevel,
+            activeLesson = null,
+        )
+    }
+
+    fun selectAccentLevelFilter(level: AccentLevel) {
+        _accentState.update { it.copy(selectedLevelFilter = level) }
+    }
+
+    fun openAccentLesson(lesson: AccentLesson) {
+        if (_coachState.value.liveCallPhase != LiveCallPhase.OFF) {
+            endLiveCall(showSummaryIfActive = false)
+        }
+        speechRecognizer.cancel()
+        ttsManager.stop()
+        activeAccentLoadJob?.cancel()
+        activeAccentEvalJob?.cancel()
+
+        val language = _accentState.value.selectedLanguage
+        val progressMap = AccentCurriculum.progressMapForLanguage(accentProgress.value, language)
+        val existingProgress = progressMap[lesson.id]
+        val nextLesson = AccentCurriculum.nextLessonAfter(lesson)
+        val builtIn = AccentCurriculum.builtInContentIfAvailable(lesson, language)
+
+        _accentState.update {
+            it.copy(
+                selectedLevelFilter = lesson.level,
+                activeLesson = ActiveAccentLessonState(
+                    lesson = lesson,
+                    language = language,
+                    contentState = if (builtIn != null) {
+                        AccentLessonContentState.Ready(builtIn)
+                    } else {
+                        AccentLessonContentState.Loading
+                    },
+                    selectedItemIndex = 0,
+                    evaluationState = AccentEvaluationState.Idle,
+                    sessionBestScore = existingProgress?.bestScore ?: 0,
+                    passedInSession = existingProgress?.completed == true,
+                    leveledUpTo = null,
+                    isNextLessonAvailable = nextLesson != null,
+                    nextLessonTitle = nextLesson?.let { n -> "${n.level.code} · ${n.title}" }.orEmpty(),
+                ),
+            )
+        }
+
+        if (builtIn == null) {
+            loadAccentLessonContent(lesson, language, forceRefresh = false)
+        }
+    }
+
+    fun retryAccentLessonLoad() {
+        val active = _accentState.value.activeLesson ?: return
+        loadAccentLessonContent(active.lesson, active.language, forceRefresh = true)
+    }
+
+    private fun loadAccentLessonContent(
+        lesson: AccentLesson,
+        language: SpeechLanguage,
+        forceRefresh: Boolean,
+    ) {
+        activeAccentLoadJob?.cancel()
+        _accentState.update { state ->
+            val active = state.activeLesson
+            if (active != null && active.lesson.id == lesson.id && active.language == language) {
+                state.copy(activeLesson = active.copy(contentState = AccentLessonContentState.Loading))
+            } else {
+                state
+            }
+        }
+        activeAccentLoadJob = viewModelScope.launch {
+            try {
+                val content = accentRepository.getOrGenerateLessonContent(
+                    lesson = lesson,
+                    language = language,
+                    forceRefresh = forceRefresh,
+                )
+                _accentState.update { state ->
+                    val active = state.activeLesson
+                    if (active != null && active.lesson.id == lesson.id && active.language == language) {
+                        state.copy(
+                            activeLesson = active.copy(
+                                contentState = AccentLessonContentState.Ready(content),
+                                selectedItemIndex = active.selectedItemIndex.coerceIn(0, (content.items.size - 1).coerceAtLeast(0)),
+                            ),
+                        )
+                    } else {
+                        state
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: TimeoutCancellationException) {
+                Log.w(TAG, "Accent lesson generation timed out", e)
+                _accentState.update { state ->
+                    val active = state.activeLesson
+                    if (active != null && active.lesson.id == lesson.id && active.language == language) {
+                        state.copy(
+                            activeLesson = active.copy(
+                                contentState = AccentLessonContentState.Error("Lesson loading timed out. Please try again."),
+                            ),
+                        )
+                    } else {
+                        state
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Accent lesson load failed", e)
+                _accentState.update { state ->
+                    val active = state.activeLesson
+                    if (active != null && active.lesson.id == lesson.id && active.language == language) {
+                        state.copy(
+                            activeLesson = active.copy(
+                                contentState = AccentLessonContentState.Error(
+                                    e.localizedMessage ?: "Couldn't load this accent lesson right now.",
+                                ),
+                            ),
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    fun closeAccentLesson() {
+        activeAccentLoadJob?.cancel()
+        activeAccentEvalJob?.cancel()
+        ttsManager.stop()
+        _accentState.update { it.copy(activeLesson = null) }
+    }
+
+    fun selectAccentDrillItem(index: Int) {
+        activeAccentEvalJob?.cancel()
+        ttsManager.stop()
+        _accentState.update { state ->
+            val active = state.activeLesson ?: return@update state
+            val maxIndex = ((active.contentState as? AccentLessonContentState.Ready)?.content?.items?.size ?: 1) - 1
+            val safeIndex = index.coerceIn(0, maxIndex.coerceAtLeast(0))
+            state.copy(
+                activeLesson = active.copy(
+                    selectedItemIndex = safeIndex,
+                    evaluationState = AccentEvaluationState.Idle,
+                    isEvaluatingOverrideText = null,
+                ),
+            )
+        }
+    }
+
+    fun clearAccentEvaluation() {
+        activeAccentEvalJob?.cancel()
+        _accentState.update { state ->
+            val active = state.activeLesson ?: return@update state
+            state.copy(
+                activeLesson = active.copy(
+                    evaluationState = AccentEvaluationState.Idle,
+                    isEvaluatingOverrideText = null,
+                ),
+            )
+        }
+    }
+
+    fun evaluateAccentRecording(
+        audioBytes: ByteArray,
+        item: AccentDrillItem,
+        overrideText: String? = null,
+    ) {
+        val activeSnapshot = _accentState.value.activeLesson ?: return
+        activeAccentEvalJob?.cancel()
+        ttsManager.stop()
+
+        val lesson = activeSnapshot.lesson
+        val language = activeSnapshot.language
+        val coachStyle = preferences.value.coachStyle
+
+        _accentState.update { state ->
+            val current = state.activeLesson ?: return@update state
+            state.copy(
+                activeLesson = current.copy(
+                    evaluationState = AccentEvaluationState.Analyzing,
+                    isEvaluatingOverrideText = overrideText,
+                ),
+            )
+        }
+
+        activeAccentEvalJob = viewModelScope.launch {
+            try {
+                val result = accentRepository.evaluateAccentAudio(
+                    audioBytes = audioBytes,
+                    mimeType = "audio/mp4",
+                    language = language,
+                    lesson = lesson,
+                    targetItem = item,
+                    coachStyle = coachStyle,
+                    overrideTargetText = overrideText,
+                )
+
+                val prevMap = AccentCurriculum.progressMapForLanguage(accentProgress.value, language)
+                val prevLevel = AccentCurriculum.currentLevel(prevMap)
+                val wasAlreadyCompleted = prevMap[lesson.id]?.completed == true
+                val isNowPassed = wasAlreadyCompleted || result.passed
+
+                val simulatedProgress = AccentLessonProgress(
+                    id = AccentCurriculum.progressDocId(language, lesson.id),
+                    languageCode = language.bcp47,
+                    lessonId = lesson.id,
+                    cefrLevel = lesson.level.code,
+                    bestScore = maxOf(prevMap[lesson.id]?.bestScore ?: 0, result.overallScore),
+                    attempts = (prevMap[lesson.id]?.attempts ?: 0) + 1,
+                    completed = isNowPassed,
+                )
+                val updatedMap = prevMap + (lesson.id to simulatedProgress)
+                val nextLevel = AccentCurriculum.currentLevel(updatedMap)
+                val leveledUp = if (nextLevel.stageIndex > prevLevel.stageIndex) nextLevel else null
+
+                if (leveledUp != null) {
+                    val targetCefr = leveledUp.toCefrLevelOrNull()
+                    if (targetCefr != null && targetCefr.ordinal > preferences.value.cefrLevel.ordinal) {
+                        preferencesRepository.setCefrLevel(targetCefr)
+                        pushPrefsSoon()
+                    }
+                }
+
+                _accentState.update { state ->
+                    val current = state.activeLesson
+                    if (current != null && current.lesson.id == lesson.id && current.language == language) {
+                        state.copy(
+                            activeLesson = current.copy(
+                                evaluationState = AccentEvaluationState.Success(result),
+                                sessionBestScore = maxOf(current.sessionBestScore, result.overallScore),
+                                passedInSession = current.passedInSession || result.passed,
+                                leveledUpTo = leveledUp ?: current.leveledUpTo,
+                                isEvaluatingOverrideText = null,
+                            ),
+                        )
+                    } else {
+                        state
+                    }
+                }
+
+                if (currentUid.isNotBlank()) {
+                    launch {
+                        cloudSync.recordAccentLessonAttempt(
+                            language = language,
+                            lessonId = lesson.id,
+                            level = lesson.level,
+                            score = result.overallScore,
+                            passed = result.passed,
+                            feedbackTip = result.drillTip,
+                        ).onFailure { err ->
+                            Log.w(TAG, "Failed to sync accent progress", err)
+                        }
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: TimeoutCancellationException) {
+                Log.w(TAG, "Accent evaluation timed out", e)
+                _accentState.update { state ->
+                    val current = state.activeLesson
+                    if (current != null && current.lesson.id == lesson.id && current.language == language) {
+                        state.copy(
+                            activeLesson = current.copy(
+                                evaluationState = AccentEvaluationState.Error("Audio check timed out. Please try a shorter take."),
+                                isEvaluatingOverrideText = null,
+                            ),
+                        )
+                    } else {
+                        state
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Accent evaluation failed", e)
+                val friendlyMsg = if (e.javaClass.simpleName == "ResponseStoppedException") {
+                    "Feedback was cut short. Please try recording again."
+                } else {
+                    e.localizedMessage ?: "Couldn't evaluate your recording right now. Please try again."
+                }
+                _accentState.update { state ->
+                    val current = state.activeLesson
+                    if (current != null && current.lesson.id == lesson.id && current.language == language) {
+                        state.copy(
+                            activeLesson = current.copy(
+                                evaluationState = AccentEvaluationState.Error(friendlyMsg),
+                                isEvaluatingOverrideText = null,
+                            ),
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    fun advanceToNextAccentLesson() {
+        val current = _accentState.value.activeLesson ?: return
+        val next = AccentCurriculum.nextLessonAfter(current.lesson)
+        if (next != null) {
+            openAccentLesson(next)
+        } else {
+            closeAccentLesson()
+            _toastMessage.value = "Incredible work — you completed the C2 Accent Path!"
+        }
+    }
+
     fun consumeToastMessage() {
         _toastMessage.value = null
     }
@@ -2138,6 +2480,8 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        activeAccentLoadJob?.cancel()
+        activeAccentEvalJob?.cancel()
         autoResumeListenJob?.cancel()
         pendingSendJob?.cancel()
         liveTimerJob?.cancel()

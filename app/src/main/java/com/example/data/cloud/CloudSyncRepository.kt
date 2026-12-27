@@ -2,8 +2,11 @@ package com.example.data.cloud
 
 import android.content.Context
 import com.example.R
+import com.example.data.AccentCurriculum
 import com.example.data.local.LiveTalkEntity
 import com.example.data.local.PracticeSessionEntity
+import com.example.model.AccentLessonProgress
+import com.example.model.AccentLevel
 import com.example.model.CefrLevel
 import com.example.model.CoachStyle
 import com.example.model.CustomScenario
@@ -107,6 +110,36 @@ class CloudSyncRepository(
                         )
                     }.getOrNull()
                 }.sortedBy { it.dueAtMs }
+            }
+            .catch { error ->
+                val fsError = error.findFirestoreException()
+                if (fsError != null) {
+                    handleFirestoreError(fsError, OperationType.LIST, path)
+                    emit(emptyList())
+                } else if (error is CancellationException) {
+                    throw error
+                } else {
+                    handleFirestoreError(error, OperationType.LIST, path)
+                    emit(emptyList())
+                }
+            }
+    }
+
+    fun observeAccentProgress(userId: String): Flow<List<AccentLessonProgress>> {
+        if (userId.isBlank()) return emptyFlow()
+        val path = "users/$userId/accentProgress"
+        return userRoot(userId)
+            .collection("accentProgress")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.mapNotNull { doc ->
+                    runCatching {
+                        doc.toObject(
+                            AccentLessonProgress::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                        )
+                    }.getOrNull()
+                }
             }
             .catch { error ->
                 val fsError = error.findFirestoreException()
@@ -466,6 +499,62 @@ class CloudSyncRepository(
             "updatedAt" to FieldValue.serverTimestamp(),
         )
         return writeWithImmutableCreatedAt(docRef, payload, path)
+    }
+
+    suspend fun recordAccentLessonAttempt(
+        language: SpeechLanguage,
+        lessonId: String,
+        level: AccentLevel,
+        score: Int,
+        passed: Boolean,
+        feedbackTip: String?,
+    ): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val docId = AccentCurriculum.progressDocId(language, lessonId)
+        val path = "users/$uid/accentProgress/$docId"
+        val docRef = userRoot(uid).collection("accentProgress").document(docId)
+        val clampedScore = score.coerceIn(0, 100)
+        val safeTip = feedbackTip?.trim()?.take(400)?.takeIf { it.isNotBlank() }
+        val safeLessonId = lessonId.trim().take(40).ifBlank { "a0_l1" }
+        val nowMs = System.currentTimeMillis()
+        return try {
+            val snap = docRef.get().await()
+            if (!snap.exists()) {
+                val payload = mutableMapOf<String, Any?>(
+                    "languageCode" to language.bcp47.take(20),
+                    "lessonId" to safeLessonId,
+                    "cefrLevel" to level.code,
+                    "bestScore" to clampedScore,
+                    "attempts" to 1,
+                    "completed" to passed,
+                    "lastFeedbackTip" to safeTip,
+                    "completedAtMs" to if (passed) nowMs else null,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ).filterValues { it != null }.mapValues { it.value as Any }
+                docRef.set(payload).await()
+            } else {
+                val prevBest = (snap.getLong("bestScore") ?: 0L).toInt().coerceIn(0, 100)
+                val prevAttempts = (snap.getLong("attempts") ?: 0L).toInt().coerceIn(0, 9999)
+                val prevCompleted = snap.getBoolean("completed") ?: false
+                val prevCompletedAt = snap.getLong("completedAtMs")
+                val patch = mutableMapOf<String, Any?>(
+                    "bestScore" to maxOf(prevBest, clampedScore),
+                    "attempts" to (prevAttempts + 1).coerceIn(1, 10000),
+                    "completed" to (prevCompleted || passed),
+                    "lastFeedbackTip" to safeTip,
+                    "completedAtMs" to (prevCompletedAt ?: if (passed) nowMs else null),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ).filterValues { it != null }.mapValues { it.value as Any }
+                docRef.update(patch).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
     }
 
     private suspend fun writeWithImmutableCreatedAt(

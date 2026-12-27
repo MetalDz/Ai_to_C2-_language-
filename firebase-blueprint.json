@@ -157,6 +157,33 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AccentLessonProgress": {
+      "title": "AccentLessonProgress",
+      "description": "User progress on a CEFR A0-to-C2 Accent Path lesson for a specific language.",
+      "type": "object",
+      "properties": {
+        "languageCode": { "type": "string", "description": "BCP-47 language code." },
+        "lessonId": { "type": "string", "description": "Curriculum lesson ID (e.g. a0_l1..c2_l4)." },
+        "cefrLevel": { "type": "string", "enum": ["A0", "A1", "A2", "B1", "B2", "C1", "C2"], "description": "Accent stage code." },
+        "bestScore": { "type": "integer", "description": "Highest AI accent score (0-100)." },
+        "attempts": { "type": "integer", "description": "Total evaluated speaking attempts." },
+        "completed": { "type": "boolean", "description": "True once the passing score threshold was reached." },
+        "lastFeedbackTip": { "type": "string", "description": "Optional most recent coaching tip." },
+        "completedAtMs": { "type": "integer", "description": "Optional epoch millis when first passed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on write." }
+      },
+      "required": [
+        "languageCode",
+        "lessonId",
+        "cefrLevel",
+        "bestScore",
+        "attempts",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -179,6 +206,10 @@
     "/users/{userId}/settings/{docId}": {
       "schema": { "$ref": "#/entities/UserSettingsProfile" },
       "description": "Per-user synced preferences document (docId = profile)."
+    },
+    "/users/{userId}/accentProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/AccentLessonProgress" },
+      "description": "Per-user progressive A0-to-C2 Accent Path lesson completion and best scores."
     }
   }
 }

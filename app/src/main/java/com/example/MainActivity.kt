@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -70,10 +71,12 @@ import com.example.model.ThemeMode
 import com.example.notifications.ReminderHelper
 import com.example.ui.AppTab
 import com.example.ui.FluentViewModel
+import com.example.ui.components.AccentLessonSheet
 import com.example.ui.components.FluentBrandWordmark
 import com.example.ui.components.GoogleAccountAvatar
 import com.example.ui.components.SettingsBottomSheet
 import com.example.ui.components.ShadowingDrillSheet
+import com.example.ui.screens.AccentScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CoachScreen
 import com.example.ui.screens.PhrasebookScreen
@@ -181,6 +184,8 @@ private fun FluentAppRoot(
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val speakState by viewModel.speakState.collectAsStateWithLifecycle()
+    val accentState by viewModel.accentState.collectAsStateWithLifecycle()
+    val accentProgress by viewModel.accentProgress.collectAsStateWithLifecycle()
     val coachState by viewModel.coachState.collectAsStateWithLifecycle()
     val phrasebookSessions by viewModel.phrasebookSessions.collectAsStateWithLifecycle()
     val liveTalkHistory by viewModel.liveTalkHistory.collectAsStateWithLifecycle()
@@ -233,7 +238,7 @@ private fun FluentAppRoot(
                 "coach_single" -> viewModel.toggleCoachMic()
                 "card_grade" -> pendingCardForMic?.let { viewModel.startVoiceGradeForCard(it) }
                 "shadow_score" -> viewModel.startShadowSpeechScore()
-                "shadow_record" -> Unit
+                "shadow_record", "accent" -> Unit
                 else -> viewModel.toggleSpeakMic()
             }
         }
@@ -290,12 +295,14 @@ private fun FluentAppRoot(
     }
 
     val navSpeakLabel = stringResource(R.string.nav_speak)
+    val navAccentLabel = stringResource(R.string.nav_accent)
     val navCoachLabel = stringResource(R.string.nav_coach)
     val navHistoryLabel = stringResource(R.string.nav_history)
     val navProgressLabel = stringResource(R.string.nav_progress)
-    val navItems = remember(navSpeakLabel, navCoachLabel, navHistoryLabel, navProgressLabel) {
+    val navItems = remember(navSpeakLabel, navAccentLabel, navCoachLabel, navHistoryLabel, navProgressLabel) {
         listOf(
             Triple(AppTab.SPEAK, navSpeakLabel, Pair(AppIcons.GraphicEq, AppIcons.OutlinedGraphicEq)),
+            Triple(AppTab.ACCENT, navAccentLabel, Pair(AppIcons.School, AppIcons.OutlinedSchool)),
             Triple(AppTab.COACH, navCoachLabel, Pair(AppIcons.AutoAwesome, AppIcons.OutlinedAutoAwesome)),
             Triple(AppTab.PHRASEBOOK, navHistoryLabel, Pair(AppIcons.Bookmark, AppIcons.OutlinedBookmarkBorder)),
             Triple(AppTab.PROGRESS, navProgressLabel, Pair(AppIcons.Insights, AppIcons.OutlinedInsights)),
@@ -350,7 +357,14 @@ private fun FluentAppRoot(
                                         contentDescription = label,
                                     )
                                 },
-                                label = { Text(label) },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
                             )
                         }
@@ -380,7 +394,14 @@ private fun FluentAppRoot(
                                         contentDescription = label,
                                     )
                                 },
-                                label = { Text(label) },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 modifier = Modifier.testTag("rail_${tab.name.lowercase()}"),
                             )
                         }
@@ -420,6 +441,14 @@ private fun FluentAppRoot(
                                     micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
                             },
+                        )
+
+                        AppTab.ACCENT -> AccentScreen(
+                            accentState = accentState,
+                            allProgress = accentProgress,
+                            onSelectLanguage = viewModel::selectAccentLanguage,
+                            onSelectLevelFilter = viewModel::selectAccentLevelFilter,
+                            onOpenLesson = viewModel::openAccentLesson,
                         )
 
                         AppTab.COACH -> CoachScreen(
@@ -592,6 +621,30 @@ private fun FluentAppRoot(
             onStartScoreSpeech = viewModel::startShadowSpeechScore,
             onStopScoreSpeech = viewModel::stopShadowSpeechScore,
             onDismiss = viewModel::dismissShadowDrill,
+        )
+    }
+
+    accentState.activeLesson?.let { lessonState ->
+        AccentLessonSheet(
+            state = lessonState,
+            activeUtteranceId = activeUtteranceId,
+            hasMicPermission = hasMicPermission,
+            onRequestMicPermission = {
+                pendingMicMode = "accent"
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            },
+            onSelectItem = viewModel::selectAccentDrillItem,
+            onPlayModel = { text, utteranceId ->
+                viewModel.speakText(text, lessonState.language.bcp47, utteranceId)
+            },
+            onPlaySlow = { text, utteranceId ->
+                viewModel.speakSlowShadow(text, lessonState.language.bcp47, utteranceId)
+            },
+            onSubmitAudio = viewModel::evaluateAccentRecording,
+            onRetryLoadContent = viewModel::retryAccentLessonLoad,
+            onClearEvaluation = viewModel::clearAccentEvaluation,
+            onNextLesson = viewModel::advanceToNextAccentLesson,
+            onDismiss = viewModel::closeAccentLesson,
         )
     }
 }
