@@ -114,6 +114,13 @@ fun AccentScreen(
     val languageWeakSounds = remember(weakSounds, language) {
         weakSounds.filter { it.languageCode.equals(language.bcp47, ignoreCase = true) }
     }
+    val trackStats = remember(progressByLesson) {
+        LessonTrack.entries.associateWith { itemTrack ->
+            val lessons = AccentCurriculum.lessonsForTrack(itemTrack)
+            val done = lessons.count { progressByLesson[it.id]?.completed == true }
+            done to lessons.size
+        }
+    }
 
     Box(
         contentAlignment = Alignment.TopCenter,
@@ -186,9 +193,7 @@ fun AccentScreen(
                     ) {
                         LessonTrack.entries.forEach { itemTrack ->
                             val selected = itemTrack == track
-                            val trackDone = AccentCurriculum.lessonsForTrack(itemTrack)
-                                .count { progressByLesson[it.id]?.completed == true }
-                            val trackAll = AccentCurriculum.lessonsForTrack(itemTrack).size
+                            val (trackDone, trackAll) = trackStats[itemTrack] ?: (0 to 0)
                             Surface(
                                 onClick = { onSelectTrack(itemTrack) },
                                 shape = RoundedCornerShape(14.dp),

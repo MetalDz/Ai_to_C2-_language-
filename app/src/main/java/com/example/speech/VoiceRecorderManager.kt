@@ -160,6 +160,7 @@ class VoiceRecorderManager(private val context: Context) {
             runCatching { file?.delete() }
             if (!keepFile) {
                 recordingFile = null
+                _elapsedSeconds.value = 0
             }
         }
     }

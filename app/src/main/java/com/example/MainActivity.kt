@@ -223,11 +223,17 @@ private fun FluentAppRoot(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                hasMicPermission = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.RECORD_AUDIO,
-                ) == PackageManager.PERMISSION_GRANTED
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    hasMicPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.RECORD_AUDIO,
+                    ) == PackageManager.PERMISSION_GRANTED
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    viewModel.onAppBackgrounded()
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -615,6 +621,7 @@ private fun FluentAppRoot(
             language = drill.language,
             stressCue = drill.stressCue,
             activeUtteranceId = activeUtteranceId,
+            loadingUtteranceId = aiVoiceLoadingUtteranceId,
             speechState = speechState,
             isScoringSpeech = drill.isScoringSpeech,
             comparison = drill.comparison,
@@ -645,6 +652,7 @@ private fun FluentAppRoot(
             state = lessonState,
             activeVoice = activeVoice,
             activeUtteranceId = activeUtteranceId,
+            loadingUtteranceId = aiVoiceLoadingUtteranceId,
             hasMicPermission = hasMicPermission,
             onRequestMicPermission = {
                 pendingMicMode = "accent"
@@ -658,6 +666,7 @@ private fun FluentAppRoot(
             onPlaySlow = { text, utteranceId ->
                 viewModel.speakSlowShadow(text, lessonState.language.bcp47, utteranceId)
             },
+            onStopAudio = viewModel::stopAllSpeechPlayback,
             onSubmitAudio = viewModel::evaluateAccentRecording,
             onRetryLoadContent = viewModel::retryAccentLessonLoad,
             onClearEvaluation = viewModel::clearAccentEvaluation,

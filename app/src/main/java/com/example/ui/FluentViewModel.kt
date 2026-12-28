@@ -62,6 +62,7 @@ import com.example.speech.TextToSpeechManager
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.content
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -69,12 +70,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private const val TAG = "FluentViewModel"
@@ -541,17 +545,29 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
-        // Keep home-screen widget & reminder copy synced with live streak/due stats.
+        // Keep home-screen widget & reminder copy synced off the main thread only when stats change.
         viewModelScope.launch {
-            progressSnapshot.collect { snap ->
-                ReminderHelper.updateWidgetStats(
-                    context = getApplication(),
-                    streakDays = snap.currentStreakDays,
-                    dueCards = snap.dueFlashcardsCount,
-                    todayMinutes = snap.todayMinutes,
-                    goalMinutes = snap.dailyGoalMinutes,
-                )
-            }
+            progressSnapshot
+                .map { snap ->
+                    listOf(
+                        snap.currentStreakDays,
+                        snap.dueFlashcardsCount,
+                        snap.todayMinutes,
+                        snap.dailyGoalMinutes,
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { (streak, dueCards, todayMinutes, goalMinutes) ->
+                    withContext(Dispatchers.IO) {
+                        ReminderHelper.updateWidgetStats(
+                            context = getApplication(),
+                            streakDays = streak,
+                            dueCards = dueCards,
+                            todayMinutes = todayMinutes,
+                            goalMinutes = goalMinutes,
+                        )
+                    }
+                }
         }
 
         // Initial cross-device Firestore pull & merge when signed in.
@@ -721,7 +737,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
                 _shadowDrill.update { it?.copy(isScoringSpeech = false) }
             }
             speechRecognizer.cancel()
-            ttsManager.stop()
+            stopAllSpeechPlayback()
             _selectedTab.value = tab
         }
     }
@@ -733,7 +749,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
     fun clearSpeakInput() {
         activeAnalysisJob?.cancel()
         speechRecognizer.cancel()
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         _speakState.value = SpeakUiState()
     }
 
@@ -742,7 +758,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         if (current is SpeechRecognitionState.Listening || current is SpeechRecognitionState.Starting) {
             speechRecognizer.stopListening()
         } else {
-            ttsManager.stop()
+            stopAllSpeechPlayback()
             activeMicTarget = AppTab.SPEAK
             activeMicPurpose = MicPurpose.SPEAK
             _speakState.update { it.copy(isSpeechTargetActive = true) }
@@ -760,7 +776,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
             autoResumeListenJob?.cancel()
             pendingSendJob?.cancel()
             pendingSendJob = null
-            ttsManager.stop()
+            stopAllSpeechPlayback()
             activeMicTarget = AppTab.COACH
             activeMicPurpose = MicPurpose.COACH
             _coachState.update {
@@ -777,7 +793,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleAutoSpeakReplies() {
         val next = !_coachState.value.autoSpeakReplies
         if (!next) {
-            ttsManager.stop()
+            stopAllSpeechPlayback()
         }
         _coachState.update { it.copy(autoSpeakReplies = next) }
     }
@@ -847,7 +863,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         activeCoachJob = null
         activeLiveTurnEndMarker = null
         speechRecognizer.cancel()
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         _coachState.update {
             it.copy(
                 messages = it.messages.filterNot { msg -> msg.isStreaming && msg.text.isBlank() }
@@ -867,7 +883,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         pendingSendJob?.cancel()
         pendingSendJob = null
         speechRecognizer.cancel()
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         val language = _coachState.value.practiceLanguage
         val isLive = _coachState.value.liveCallPhase != LiveCallPhase.OFF
         val marker = if (isLive) "live_replay_${UUID.randomUUID()}" else "replay_${lastCoach.id}"
@@ -897,7 +913,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         pendingSendJob = null
         activeCoachJob?.cancel()
         activeLiveTurnEndMarker = null
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         consecutiveSilenceRetries = 0
         activeMicTarget = AppTab.COACH
         activeMicPurpose = MicPurpose.COACH
@@ -941,7 +957,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         val wasLive = current.liveCallPhase != LiveCallPhase.OFF
         if (wasLive) {
             speechRecognizer.cancel()
-            ttsManager.stop()
+            stopAllSpeechPlayback()
 
             val cleanCurrent = current.copy(
                 messages = current.messages.filterNot { msg -> msg.isStreaming && msg.text.isBlank() }
@@ -1124,9 +1140,20 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun stopAllSpeechPlayback() {
+    fun stopAllSpeechPlayback() {
         aiVoiceManager.stop()
         ttsManager.stop()
+    }
+
+    fun onAppBackgrounded() {
+        if (_coachState.value.liveCallPhase != LiveCallPhase.OFF &&
+            _coachState.value.liveCallPhase != LiveCallPhase.PAUSED
+        ) {
+            pauseLiveCall()
+        } else {
+            speechRecognizer.cancel()
+            stopAllSpeechPlayback()
+        }
     }
 
     fun speakText(text: String, languageTag: String, utteranceId: String) {
@@ -1205,6 +1232,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         val sample = AiVoiceProfile.previewSampleFor(language)
         val utteranceId = "voice_preview_${voice.id}"
         if (prefs.useAiVoice) {
+            aiVoiceManager.resetCooldown()
             ttsManager.stop()
             aiVoiceManager.speak(
                 text = sample,
@@ -1280,7 +1308,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         pendingSendJob = null
         liveTimerJob?.cancel()
         activeLiveTurnEndMarker = null
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         val language = previous.practiceLanguage
         _coachState.update {
             it.copy(
@@ -1353,7 +1381,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         pendingSendJob = null
         liveTimerJob?.cancel()
         activeLiveTurnEndMarker = null
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         val scenario = previous.scenario
         val language = previous.practiceLanguage
         _coachState.update {
@@ -1490,7 +1518,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         )
 
         if (shouldSpeak) {
-            ttsManager.stop()
+            stopAllSpeechPlayback()
         }
 
         _coachState.update {
@@ -1805,7 +1833,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         pendingSendJob = null
         liveTimerJob?.cancel()
         activeLiveTurnEndMarker = null
-        ttsManager.stop()
+        stopAllSpeechPlayback()
 
         val restoredMessages = entity.toCoachMessages()
         activeSessionToken++
@@ -1958,7 +1986,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         pendingSendJob = null
         liveTimerJob?.cancel()
         activeLiveTurnEndMarker = null
-        ttsManager.stop()
+        stopAllSpeechPlayback()
 
         _coachState.update {
             it.copy(
@@ -2115,7 +2143,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun startVoiceGradeForCard(card: FlashcardItem) {
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         speechRecognizer.cancel()
         activeGradingCard = card
         _scoringCardId.value = card.id
@@ -2157,7 +2185,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         if (_coachState.value.liveCallPhase == LiveCallPhase.LISTENING) {
             pauseLiveCall()
         }
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         speechRecognizer.cancel()
         _shadowDrill.value = ShadowDrillState(
             targetPhrase = targetPhrase.trim(),
@@ -2171,13 +2199,13 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
             speechRecognizer.cancel()
             activeMicPurpose = MicPurpose.SPEAK
         }
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         _shadowDrill.value = null
     }
 
     fun startShadowSpeechScore() {
         val drill = _shadowDrill.value ?: return
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         speechRecognizer.cancel()
         activeMicPurpose = MicPurpose.SHADOW_SCORE
         _shadowDrill.update { it?.copy(isScoringSpeech = true, comparison = null) }
@@ -2498,7 +2526,9 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 if (currentUid.isNotBlank()) {
-                    launch {
+                    // Launch on viewModelScope so navigating away or starting a new take
+                    // cannot cancel cloud progress writes for a completed evaluation.
+                    viewModelScope.launch {
                         cloudSync.recordAccentLessonAttempt(
                             language = language,
                             lessonId = lesson.id,
@@ -2516,7 +2546,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
                                 ws.lessonId == lesson.id)
                     }
                     if (result.weakSoundTag.isNotBlank() && result.overallScore < 80) {
-                        launch {
+                        viewModelScope.launch {
                             cloudSync.recordWeakSound(
                                 language = language,
                                 soundLabel = result.weakSoundTag,
@@ -2529,7 +2559,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
                             }
                         }
                     } else if (result.overallScore >= 80 && matchingExistingWeak != null) {
-                        launch {
+                        viewModelScope.launch {
                             cloudSync.recordWeakSound(
                                 language = language,
                                 soundLabel = matchingExistingWeak.soundLabel,
@@ -2692,7 +2722,9 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setUseAiVoice(enabled: Boolean) {
-        if (!enabled) {
+        if (enabled) {
+            aiVoiceManager.resetCooldown()
+        } else {
             aiVoiceManager.stop()
         }
         viewModelScope.launch {

@@ -63,6 +63,7 @@ fun ShadowingDrillSheet(
     language: SpeechLanguage,
     stressCue: String,
     activeUtteranceId: String?,
+    loadingUtteranceId: String? = null,
     speechState: SpeechRecognitionState,
     isScoringSpeech: Boolean,
     comparison: ShadowingComparison?,
@@ -89,6 +90,8 @@ fun ShadowingDrillSheet(
 
     val isNaturalPlaying = activeUtteranceId == "shadow_drill_nat"
     val isSlowPlaying = activeUtteranceId == "shadow_drill_slow"
+    val isNaturalLoading = loadingUtteranceId == "shadow_drill_nat"
+    val isSlowLoading = loadingUtteranceId == "shadow_drill_slow"
     val isListeningForScore = isScoringSpeech &&
         (speechState is SpeechRecognitionState.Listening || speechState is SpeechRecognitionState.Starting)
 
@@ -186,11 +189,18 @@ fun ShadowingDrillSheet(
                         .height(48.dp)
                         .testTag("shadow_drill_natural_btn"),
                 ) {
-                    Icon(
-                        imageVector = if (isNaturalPlaying) AppIcons.Stop else AppIcons.AutoMirroredVolumeUp,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    if (isNaturalLoading) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isNaturalPlaying) AppIcons.Stop else AppIcons.AutoMirroredVolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(stringResource(R.string.coach_play_natural), maxLines = 1)
                 }
@@ -206,11 +216,18 @@ fun ShadowingDrillSheet(
                         .height(48.dp)
                         .testTag("shadow_drill_slow_btn"),
                 ) {
-                    Icon(
-                        imageVector = if (isSlowPlaying) AppIcons.Stop else AppIcons.Speed,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    if (isSlowLoading) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isSlowPlaying) AppIcons.Stop else AppIcons.Speed,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(stringResource(R.string.coach_play_slow), maxLines = 1)
                 }

@@ -34,6 +34,8 @@ class SpeechRecognizerManager(context: Context) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private var speechRecognizer: SpeechRecognizer? = null
+    @Volatile
+    private var isSessionActive = false
 
     private val _state = MutableStateFlow<SpeechRecognitionState>(SpeechRecognitionState.Idle)
     val state: StateFlow<SpeechRecognitionState> = _state.asStateFlow()
@@ -108,8 +110,10 @@ class SpeechRecognizerManager(context: Context) {
             }
 
             try {
+                isSessionActive = true
                 recognizer.startListening(intent)
             } catch (e: SecurityException) {
+                isSessionActive = false
                 Log.e(TAG, "Missing microphone permission", e)
                 _state.value = SpeechRecognitionState.Error(
                     message = "Microphone permission is required.",
@@ -117,14 +121,20 @@ class SpeechRecognizerManager(context: Context) {
                     isRecoverable = false,
                 )
             } catch (e: Exception) {
+                isSessionActive = false
                 Log.e(TAG, "Failed to start listening; recreating recognizer once", e)
                 try {
-                    recreateRecognizer()?.startListening(intent) ?: run {
+                    val recreated = recreateRecognizer()
+                    if (recreated != null) {
+                        isSessionActive = true
+                        recreated.startListening(intent)
+                    } else {
                         _state.value = SpeechRecognitionState.Error(
                             message = e.localizedMessage ?: "Unable to start microphone listener.",
                         )
                     }
                 } catch (retryEx: Exception) {
+                    isSessionActive = false
                     Log.e(TAG, "Retry startListening failed", retryEx)
                     _state.value = SpeechRecognitionState.Error(
                         message = retryEx.localizedMessage ?: "Unable to start microphone listener.",
@@ -151,6 +161,7 @@ class SpeechRecognizerManager(context: Context) {
 
     fun cancel() {
         runOnMain {
+            isSessionActive = false
             try {
                 speechRecognizer?.cancel()
             } catch (e: Exception) {
@@ -172,6 +183,7 @@ class SpeechRecognizerManager(context: Context) {
     }
 
     private fun destroyInternal() {
+        isSessionActive = false
         try {
             speechRecognizer?.cancel()
             speechRecognizer?.destroy()
@@ -193,14 +205,17 @@ class SpeechRecognizerManager(context: Context) {
 
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
+            if (!isSessionActive) return
             _state.value = SpeechRecognitionState.Listening
         }
 
         override fun onBeginningOfSpeech() {
+            if (!isSessionActive) return
             _state.value = SpeechRecognitionState.Listening
         }
 
         override fun onRmsChanged(rmsdB: Float) {
+            if (!isSessionActive) return
             val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
             val prev = _rmsLevel.value
             if (normalized == 0f || normalized == 1f || kotlin.math.abs(normalized - prev) >= 0.025f) {
@@ -211,11 +226,14 @@ class SpeechRecognizerManager(context: Context) {
         override fun onBufferReceived(buffer: ByteArray?) = Unit
 
         override fun onEndOfSpeech() {
+            if (!isSessionActive) return
             _rmsLevel.value = 0f
             _state.value = SpeechRecognitionState.Processing
         }
 
         override fun onError(error: Int) {
+            if (!isSessionActive) return
+            isSessionActive = false
             _rmsLevel.value = 0f
             val isSilence = error == SpeechRecognizer.ERROR_NO_MATCH ||
                 error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
@@ -254,6 +272,8 @@ class SpeechRecognizerManager(context: Context) {
         }
 
         override fun onResults(results: Bundle?) {
+            if (!isSessionActive) return
+            isSessionActive = false
             _rmsLevel.value = 0f
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val best = matches?.firstOrNull { it.isNotBlank() } ?: _partialText.value
@@ -270,6 +290,7 @@ class SpeechRecognizerManager(context: Context) {
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
+            if (!isSessionActive) return
             val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val partial = matches?.firstOrNull { it.isNotBlank() }
             if (!partial.isNullOrBlank()) {

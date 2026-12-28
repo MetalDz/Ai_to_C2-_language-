@@ -60,6 +60,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,12 +90,14 @@ fun AccentLessonSheet(
     state: ActiveAccentLessonState,
     activeVoice: AiVoiceProfile,
     activeUtteranceId: String?,
+    loadingUtteranceId: String? = null,
     hasMicPermission: Boolean,
     onRequestMicPermission: () -> Unit,
     onOpenVoicePicker: () -> Unit,
     onSelectItem: (Int) -> Unit,
     onPlayModel: (text: String, utteranceId: String) -> Unit,
     onPlaySlow: (text: String, utteranceId: String) -> Unit,
+    onStopAudio: () -> Unit,
     onSubmitAudio: (audioBytes: ByteArray, item: AccentDrillItem, overrideText: String?) -> Unit,
     onRetryLoadContent: () -> Unit,
     onClearEvaluation: () -> Unit,
@@ -108,8 +113,19 @@ fun AccentLessonSheet(
     val recorderError by recorder.errorMessage.collectAsStateWithLifecycle()
     var autoStopTriggered by remember { mutableStateOf(false) }
 
-    DisposableEffect(recorder) {
-        onDispose { recorder.destroy() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(recorder, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                recorder.stopPlayback()
+                recorder.stopRecording()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            recorder.destroy()
+        }
     }
 
     // Clear previous take whenever the user switches to a different sound/item in this lesson
@@ -143,6 +159,7 @@ fun AccentLessonSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = {
+            onStopAudio()
             recorder.destroy()
             onDismiss()
         },
@@ -476,6 +493,8 @@ fun AccentLessonSheet(
                             val slowId = "accent_slow_${activeItem.id}"
                             val isNatPlaying = activeUtteranceId == natId
                             val isSlowPlaying = activeUtteranceId == slowId
+                            val isNatLoading = loadingUtteranceId == natId
+                            val isSlowLoading = loadingUtteranceId == slowId
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth(),
@@ -491,11 +510,18 @@ fun AccentLessonSheet(
                                         .heightIn(min = 48.dp)
                                         .testTag("accent_play_natural"),
                                 ) {
-                                    Icon(
-                                        imageVector = if (isNatPlaying) AppIcons.Stop else AppIcons.AutoMirroredVolumeUp,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    if (isNatLoading) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (isNatPlaying) AppIcons.Stop else AppIcons.AutoMirroredVolumeUp,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = stringResource(R.string.coach_play_natural),
@@ -514,11 +540,18 @@ fun AccentLessonSheet(
                                         .heightIn(min = 48.dp)
                                         .testTag("accent_play_slow"),
                                 ) {
-                                    Icon(
-                                        imageVector = if (isSlowPlaying) AppIcons.Stop else AppIcons.Speed,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    if (isSlowLoading) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (isSlowPlaying) AppIcons.Stop else AppIcons.Speed,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = stringResource(R.string.accent_slow_button),
@@ -579,6 +612,8 @@ fun AccentLessonSheet(
                                             }
                                         } else {
                                             autoStopTriggered = false
+                                            onStopAudio()
+                                            recorder.stopPlayback()
                                             onClearEvaluation()
                                             recorder.startRecording(
                                                 fileName = "accent_take.m4a",

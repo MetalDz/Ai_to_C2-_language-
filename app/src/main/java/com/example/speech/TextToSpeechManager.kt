@@ -354,7 +354,7 @@ class TextToSpeechManager(context: Context) {
             val locale = Locale.forLanguageTag(item.languageTag)
             applyBestVoiceForLocale(engine, locale, item.languageTag)
             engine.setSpeechRate(item.speechRate.coerceIn(0.6f, 1.4f))
-            engine.setPitch(item.pitch.coerceIn(0.85f, 1.15f))
+            engine.setPitch(item.pitch.coerceIn(0.80f, 1.20f))
             val status = engine.speak(item.text, item.queueMode, null, item.utteranceId)
             if (status == TextToSpeech.SUCCESS) {
                 _activeUtteranceId.value = item.utteranceId

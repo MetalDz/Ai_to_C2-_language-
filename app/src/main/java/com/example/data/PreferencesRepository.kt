@@ -72,7 +72,7 @@ class PreferencesRepository(private val context: Context) {
             reminderMinute = (prefs[Keys.REMINDER_MINUTE] ?: 0).coerceIn(0, 59),
             autoAnalyzeAfterSpeech = prefs[Keys.AUTO_ANALYZE] ?: true,
             autoSpeakFirstTranslation = prefs[Keys.AUTO_SPEAK] ?: false,
-            ttsSpeed = prefs[Keys.TTS_SPEED] ?: 1.0f,
+            ttsSpeed = (prefs[Keys.TTS_SPEED] ?: 1.0f).coerceIn(0.7f, 1.3f),
             themeMode = themeMode,
             aiVoiceId = AiVoiceProfile.fromId(prefs[Keys.AI_VOICE_ID]).id,
             useAiVoice = prefs[Keys.USE_AI_VOICE] ?: true,

@@ -2,8 +2,8 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -327,7 +328,7 @@ fun ListeningQuizStepCard(
     val pickedA = answers[index]
     val answered = pickedA != null
     val correct = answered && pickedA == current.targetIsA
-    val scoreSoFar = answers.entries.count { (i, picked) -> picked == items[i].targetIsA }
+    val scoreSoFar = answers.entries.count { (i, picked) -> items.getOrNull(i)?.targetIsA == picked }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -536,77 +537,81 @@ fun PitchRhythmContourChart(
                 }
             }
 
-            Canvas(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(68.dp),
-            ) {
-                val h = size.height
-                val w = size.width
-                val padV = 8.dp.toPx()
-                val usableH = (h - padV * 2f).coerceAtLeast(1f)
-
-                // Soft midline
-                drawLine(
-                    color = gridColor,
-                    start = Offset(0f, h / 2f),
-                    end = Offset(w, h / 2f),
-                    strokeWidth = 1.dp.toPx(),
-                )
-
-                fun buildSmoothPath(points: List<Int>): Path {
-                    val path = Path()
-                    if (points.size < 2) return path
-                    val stepX = w / (points.size - 1).coerceAtLeast(1)
-                    val coords = points.mapIndexed { idx, value ->
-                        val norm = ((value.coerceIn(10, 100) - 10) / 90f)
-                        Offset(x = idx * stepX, y = padV + usableH * (1f - norm))
-                    }
-                    path.moveTo(coords.first().x, coords.first().y)
-                    for (i in 0 until coords.lastIndex) {
-                        val p0 = coords[i]
-                        val p1 = coords[i + 1]
-                        val midX = (p0.x + p1.x) / 2f
-                        path.cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
-                    }
-                    return path
-                }
-
-                if (targetContour.size >= 2) {
-                    drawPath(
-                        path = buildSmoothPath(targetContour),
-                        color = modelColor,
-                        style = Stroke(
+                    .height(68.dp)
+                    .drawWithCache {
+                        val h = size.height
+                        val w = size.width
+                        val padV = 8.dp.toPx()
+                        val usableH = (h - padV * 2f).coerceAtLeast(1f)
+                        val gridStroke = 1.dp.toPx()
+                        val dotRadius = 3.dp.toPx()
+                        val modelStroke = Stroke(
                             width = 2.dp.toPx(),
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round,
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
-                        ),
-                    )
-                }
-
-                if (spokenContour.size >= 2) {
-                    val path = buildSmoothPath(spokenContour)
-                    drawPath(
-                        path = path,
-                        color = userColor,
-                        style = Stroke(
+                        )
+                        val userStroke = Stroke(
                             width = 3.dp.toPx(),
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round,
-                        ),
-                    )
-                    val stepX = w / (spokenContour.size - 1).coerceAtLeast(1)
-                    spokenContour.forEachIndexed { idx, value ->
-                        val norm = ((value.coerceIn(10, 100) - 10) / 90f)
-                        drawCircle(
-                            color = userColor,
-                            radius = 3.dp.toPx(),
-                            center = Offset(idx * stepX, padV + usableH * (1f - norm)),
                         )
-                    }
-                }
-            }
+
+                        fun buildSmooth(points: List<Int>): Pair<Path, List<Offset>> {
+                            val path = Path()
+                            if (points.size < 2) return path to emptyList()
+                            val stepX = w / (points.size - 1).coerceAtLeast(1)
+                            val coords = points.mapIndexed { idx, value ->
+                                val norm = ((value.coerceIn(10, 100) - 10) / 90f)
+                                Offset(x = idx * stepX, y = padV + usableH * (1f - norm))
+                            }
+                            path.moveTo(coords.first().x, coords.first().y)
+                            for (i in 0 until coords.lastIndex) {
+                                val p0 = coords[i]
+                                val p1 = coords[i + 1]
+                                val midX = (p0.x + p1.x) / 2f
+                                path.cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                            }
+                            return path to coords
+                        }
+
+                        val targetPath = if (targetContour.size >= 2) buildSmooth(targetContour).first else null
+                        val spokenData = if (spokenContour.size >= 2) buildSmooth(spokenContour) else null
+
+                        onDrawBehind {
+                            drawLine(
+                                color = gridColor,
+                                start = Offset(0f, h / 2f),
+                                end = Offset(w, h / 2f),
+                                strokeWidth = gridStroke,
+                            )
+                            if (targetPath != null) {
+                                drawPath(
+                                    path = targetPath,
+                                    color = modelColor,
+                                    style = modelStroke,
+                                )
+                            }
+                            if (spokenData != null) {
+                                drawPath(
+                                    path = spokenData.first,
+                                    color = userColor,
+                                    style = userStroke,
+                                )
+                                spokenData.second.forEach { pt ->
+                                    drawCircle(
+                                        color = userColor,
+                                        radius = dotRadius,
+                                        center = pt,
+                                    )
+                                }
+                            }
+                        }
+                    },
+            )
         }
     }
 }

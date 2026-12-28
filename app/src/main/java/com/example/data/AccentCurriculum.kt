@@ -275,9 +275,10 @@ object AccentCurriculum {
         ),
     )
 
-    val allTrackLessons: List<AccentLesson>
-        get() = allLessons + CurriculumTracks.grammarLessons +
+    val allTrackLessons: List<AccentLesson> by lazy {
+        allLessons + CurriculumTracks.grammarLessons +
             CurriculumTracks.deepAccentLessons + CurriculumTracks.listeningLessons
+    }
 
     fun lessonsForTrack(track: LessonTrack): List<AccentLesson> =
         CurriculumTracks.lessonsForTrack(track)

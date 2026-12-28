@@ -29,14 +29,14 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
-import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "AiAccentRepository"
 private const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
 private const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val PRIMARY_TIMEOUT_MS = 12_000L
+private const val FALLBACK_TIMEOUT_MS = 25_000L
 private const val MAX_INLINE_AUDIO_BYTES = 4 * 1024 * 1024 // 4 MB safety guard (< 20 MB API limit)
+private const val MAX_LESSON_CACHE_ENTRIES = 32
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -54,7 +54,17 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 
 class AiAccentRepository {
 
-    private val lessonCache = ConcurrentHashMap<String, AccentLessonContent>()
+    private val lessonCache = object : LinkedHashMap<String, AccentLessonContent>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AccentLessonContent>?): Boolean =
+            size > MAX_LESSON_CACHE_ENTRIES
+    }
+
+    private fun getCachedLesson(key: String): AccentLessonContent? =
+        synchronized(lessonCache) { lessonCache[key] }
+
+    private fun putCachedLesson(key: String, content: AccentLessonContent) {
+        synchronized(lessonCache) { lessonCache[key] = content }
+    }
 
     private val lessonContentSchema = Schema.obj(
         properties = mapOf(
@@ -268,7 +278,7 @@ class AiAccentRepository {
         val cacheKey = "${language.bcp47}:${lesson.id}"
         if (!forceRefresh) {
             AccentCurriculum.builtInContentIfAvailable(lesson, language)?.let { return it }
-            lessonCache[cacheKey]?.let { return it }
+            getCachedLesson(cacheKey)?.let { return it }
         }
 
         val trackDirective = when (lesson.track) {
@@ -313,7 +323,7 @@ class AiAccentRepository {
         if (parsed.items.isEmpty()) {
             throw IllegalStateException("AI coach returned no drills for this lesson.")
         }
-        lessonCache[cacheKey] = parsed
+        putCachedLesson(cacheKey, parsed)
         return parsed
     }
 

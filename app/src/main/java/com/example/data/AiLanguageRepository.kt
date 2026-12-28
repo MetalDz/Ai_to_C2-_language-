@@ -34,8 +34,9 @@ import org.json.JSONObject
 private const val TAG = "AiLanguageRepository"
 private const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
 private const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val PRIMARY_TIMEOUT_MS = 12_000L
+private const val FALLBACK_TIMEOUT_MS = 25_000L
+private const val LIVE_VOICE_TIMEOUT_MS = 18_000L
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -353,6 +354,21 @@ class AiLanguageRepository {
         )
 
         val fullHistory = scenarioSeed + priorHistory
+
+        if (isLiveVoice) {
+            return withTimeout(LIVE_VOICE_TIMEOUT_MS) {
+                val chat = fallbackChatModel.startChat(history = fullHistory)
+                val accumulated = StringBuilder()
+                chat.sendMessageStream(userMessage).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        accumulated.append(delta)
+                        onChunk(accumulated.toString())
+                    }
+                }
+                accumulated.toString()
+            }
+        }
 
         return runWithFallback(
             primary = primaryChatModel,
