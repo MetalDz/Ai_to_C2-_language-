@@ -295,4 +295,18 @@
     <string name="accent_rhythm_label">Rhythm</string>
     <string name="accent_intonation_label">Intonation</string>
     <string name="accent_corrections_header">Sound-by-Sound Fixes</string>
+
+    <!-- AI Voices (5 Male / 5 Female) -->
+    <string name="voice_picker_title">AI Coach Voices</string>
+    <string name="voice_picker_subtitle">5 male &amp; 5 female voices — tap play to preview</string>
+    <string name="voice_engine_ai_title">AI Studio Voices (Gemini)</string>
+    <string name="voice_engine_ai_desc">Rich natural intonation with automatic offline fallback</string>
+    <string name="voice_engine_device_title">Offline Device Voices</string>
+    <string name="voice_engine_device_desc">Fast on-device voices tuned for male or female tone</string>
+    <string name="voice_stop_preview">Stop preview</string>
+    <string name="voice_preview_desc">Preview %1$s voice</string>
+    <string name="voice_english_region_title">English Regional Accent</string>
+    <string name="settings_ai_voice_title">AI Coach Voice</string>
+    <string name="settings_ai_voice_change">Change</string>
+    <string name="accent_tracks_title">Learning Track</string>
 </resources>

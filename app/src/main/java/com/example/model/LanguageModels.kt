@@ -248,4 +248,7 @@ data class UserPreferences(
     val autoSpeakFirstTranslation: Boolean = false,
     val ttsSpeed: Float = 1.0f,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val aiVoiceId: String = AiVoiceProfile.CHARON.id,
+    val useAiVoice: Boolean = true,
+    val englishRegion: RegionalAccent = RegionalAccent.AUTO,
 )

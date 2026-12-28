@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.model.AiVoiceProfile
 import com.example.model.CefrLevel
 import com.example.model.CloudSyncStatus
 import com.example.model.CoachStyle
@@ -135,6 +136,7 @@ fun SettingsBottomSheet(
     onSetAutoSpeak: (Boolean) -> Unit,
     onSetTtsSpeed: (Float) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    onOpenVoicePicker: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showSignOutConfirm by remember { mutableStateOf(false) }
@@ -467,6 +469,55 @@ fun SettingsBottomSheet(
                 checked = preferences.autoSpeakFirstTranslation,
                 onCheckedChange = onSetAutoSpeak,
             )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val activeVoice = remember(preferences.aiVoiceId) { AiVoiceProfile.fromId(preferences.aiVoiceId) }
+            Surface(
+                onClick = onOpenVoicePicker,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_ai_voice_card"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Icon(
+                        imageVector = AppIcons.RecordVoiceOver,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_ai_voice_title),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        val modeLabel = if (preferences.useAiVoice) "AI Studio" else "Offline"
+                        val regionSuffix = if (preferences.englishRegion.englishBcp47 != null) " · ${preferences.englishRegion.shortBadge}" else ""
+                        Text(
+                            text = "${activeVoice.displayName} (${activeVoice.gender.label} · ${activeVoice.styleLabel}) · $modeLabel$regionSuffix",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_ai_voice_change),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 

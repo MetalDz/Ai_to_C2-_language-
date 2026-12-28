@@ -138,6 +138,9 @@
         "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"], "description": "Preferred theme mode." },
         "autoAnalyze": { "type": "boolean", "description": "Auto-analyze after speech toggle." },
         "autoSpeak": { "type": "boolean", "description": "Auto-speak first translation toggle." },
+        "aiVoiceId": { "type": "string", "description": "Optional selected AI voice profile ID." },
+        "useAiVoice": { "type": "boolean", "description": "Optional toggle for Gemini AI voice vs offline device TTS." },
+        "englishRegion": { "type": "string", "enum": ["AUTO", "US", "UK", "AU"], "description": "Optional preferred English regional accent." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on create." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on write." }
       },
@@ -184,6 +187,35 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WeakSoundRecord": {
+      "title": "WeakSoundRecord",
+      "description": "Tracked pronunciation sound or pattern needing extra practice in Fix My Accent.",
+      "type": "object",
+      "properties": {
+        "languageCode": { "type": "string", "description": "BCP-47 language code." },
+        "soundLabel": { "type": "string", "description": "Short sound or pattern label (e.g. TH sound)." },
+        "lessonId": { "type": "string", "description": "Originating curriculum lesson ID." },
+        "examplePhrase": { "type": "string", "description": "Short phrase featuring the sound." },
+        "tip": { "type": "string", "description": "Actionable mouth/tongue coaching tip." },
+        "bestScore": { "type": "integer", "description": "Highest score achieved for this sound (0-100)." },
+        "attempts": { "type": "integer", "description": "Total practice attempts for this sound." },
+        "resolved": { "type": "boolean", "description": "True once bestScore reaches 80 or higher." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on write." }
+      },
+      "required": [
+        "languageCode",
+        "soundLabel",
+        "lessonId",
+        "examplePhrase",
+        "tip",
+        "bestScore",
+        "attempts",
+        "resolved",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -210,6 +242,10 @@
     "/users/{userId}/accentProgress/{progressId}": {
       "schema": { "$ref": "#/entities/AccentLessonProgress" },
       "description": "Per-user progressive A0-to-C2 Accent Path lesson completion and best scores."
+    },
+    "/users/{userId}/weakSounds/{soundId}": {
+      "schema": { "$ref": "#/entities/WeakSoundRecord" },
+      "description": "Per-user Fix My Accent weak-sound practice queue."
     }
   }
 }

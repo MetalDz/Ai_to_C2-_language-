@@ -7,14 +7,17 @@ import com.example.data.local.LiveTalkEntity
 import com.example.data.local.PracticeSessionEntity
 import com.example.model.AccentLessonProgress
 import com.example.model.AccentLevel
+import com.example.model.AiVoiceProfile
 import com.example.model.CefrLevel
 import com.example.model.CoachStyle
 import com.example.model.CustomScenario
 import com.example.model.FlashcardItem
+import com.example.model.RegionalAccent
 import com.example.model.Sm2Update
 import com.example.model.SpeechLanguage
 import com.example.model.ThemeMode
 import com.example.model.UserPreferences
+import com.example.model.WeakSoundRecord
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentReference
@@ -134,6 +137,30 @@ class CloudSyncRepository(
             }
     }
 
+    fun observeWeakSounds(userId: String): Flow<List<WeakSoundRecord>> {
+        if (userId.isBlank()) return emptyFlow()
+        val path = "users/$userId/weakSounds"
+        return userRoot(userId)
+            .collection("weakSounds")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.mapNotNull { doc ->
+                    runCatching {
+                        doc.toObject(
+                            WeakSoundRecord::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                        )
+                    }.getOrNull()
+                }.filter { !it.resolved }
+                    .sortedBy { it.bestScore }
+            }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                val fsError = error.findFirestoreException()
+                handleFirestoreError(fsError ?: error, OperationType.LIST, path)
+            }
+    }
+
     // --- One-shot Pull Helpers ---
 
     suspend fun fetchSyncedPhrases(): Result<List<PracticeSessionEntity>> {
@@ -227,6 +254,9 @@ class CloudSyncRepository(
                     autoSpeakFirstTranslation = (data["autoSpeak"] as? Boolean) ?: false,
                     ttsSpeed = ((data["ttsSpeed"] as? Number)?.toFloat() ?: 1.0f).coerceIn(0.7f, 1.3f),
                     themeMode = ThemeMode.entries.firstOrNull { it.name == themeName } ?: ThemeMode.SYSTEM,
+                    aiVoiceId = AiVoiceProfile.fromId(data["aiVoiceId"] as? String).id,
+                    useAiVoice = (data["useAiVoice"] as? Boolean) ?: true,
+                    englishRegion = RegionalAccent.fromCode(data["englishRegion"] as? String),
                 ),
             )
         } catch (e: CancellationException) {
@@ -475,9 +505,90 @@ class CloudSyncRepository(
             "themeMode" to preferences.themeMode.name,
             "autoAnalyze" to preferences.autoAnalyzeAfterSpeech,
             "autoSpeak" to preferences.autoSpeakFirstTranslation,
+            "aiVoiceId" to AiVoiceProfile.fromId(preferences.aiVoiceId).id,
+            "useAiVoice" to preferences.useAiVoice,
+            "englishRegion" to preferences.englishRegion.name,
             "updatedAt" to FieldValue.serverTimestamp(),
         )
         return writeWithImmutableCreatedAt(docRef, payload, path)
+    }
+
+    suspend fun recordWeakSound(
+        language: SpeechLanguage,
+        soundLabel: String,
+        lessonId: String,
+        examplePhrase: String,
+        tip: String,
+        score: Int,
+    ): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val cleanLabel = soundLabel.trim().take(60)
+        if (cleanLabel.isBlank()) return Result.success(Unit)
+        val docId = AccentCurriculum.weakSoundDocId(language, cleanLabel)
+        val path = "users/$uid/weakSounds/$docId"
+        val docRef = userRoot(uid).collection("weakSounds").document(docId)
+        val clampedScore = score.coerceIn(0, 100)
+        return try {
+            db.runTransaction { tx ->
+                val snap = tx.get(docRef)
+                if (!snap.exists()) {
+                    tx.set(
+                        docRef,
+                        mapOf(
+                            "languageCode" to language.bcp47.take(20),
+                            "soundLabel" to cleanLabel,
+                            "lessonId" to lessonId.trim().take(40).ifBlank { "a0_l1" },
+                            "examplePhrase" to examplePhrase.trim().take(200),
+                            "tip" to tip.trim().take(300),
+                            "bestScore" to clampedScore,
+                            "attempts" to 1,
+                            "resolved" to (clampedScore >= 80),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    )
+                } else {
+                    val prevBest = (snap.getLong("bestScore") ?: 0L).toInt().coerceIn(0, 100)
+                    val prevAttempts = (snap.getLong("attempts") ?: 0L).toInt().coerceIn(0, 9999)
+                    val nextBest = maxOf(prevBest, clampedScore)
+                    tx.update(
+                        docRef,
+                        mapOf(
+                            "bestScore" to nextBest,
+                            "attempts" to (prevAttempts + 1).coerceIn(1, 10000),
+                            "tip" to tip.trim().take(300),
+                            "examplePhrase" to examplePhrase.trim().take(200),
+                            "resolved" to (nextBest >= 80),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    )
+                }
+                null
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun dismissWeakSound(record: WeakSoundRecord): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeId = record.id.ifBlank {
+            AccentCurriculum.weakSoundDocId(SpeechLanguage.fromCode(record.languageCode), record.soundLabel)
+        }.replace(VALID_DOC_ID_REGEX, "_").take(120)
+        val path = "users/$uid/weakSounds/$safeId"
+        return try {
+            userRoot(uid).collection("weakSounds").document(safeId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
     }
 
     suspend fun recordAccentLessonAttempt(

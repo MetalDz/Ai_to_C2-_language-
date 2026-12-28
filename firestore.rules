@@ -120,6 +120,9 @@ service cloud.firestore {
              data.themeMode is string && data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
              data.autoAnalyze is bool &&
              data.autoSpeak is bool &&
+             (!('aiVoiceId' in data) || (data.aiVoiceId is string && data.aiVoiceId.size() >= 1 && data.aiVoiceId.size() <= 40)) &&
+             (!('useAiVoice' in data) || data.useAiVoice is bool) &&
+             (!('englishRegion' in data) || (data.englishRegion is string && data.englishRegion in ['AUTO', 'US', 'UK', 'AU'])) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -133,6 +136,19 @@ service cloud.firestore {
              data.completed is bool &&
              (!('lastFeedbackTip' in data) || data.lastFeedbackTip == null || (data.lastFeedbackTip is string && data.lastFeedbackTip.size() <= 400)) &&
              (!('completedAtMs' in data) || data.completedAtMs == null || (data.completedAtMs is int && data.completedAtMs >= 0)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWeakSound(data) {
+      return data.languageCode is string && data.languageCode.size() >= 2 && data.languageCode.size() <= 20 &&
+             data.soundLabel is string && data.soundLabel.size() >= 1 && data.soundLabel.size() <= 60 &&
+             data.lessonId is string && data.lessonId.size() >= 1 && data.lessonId.size() <= 40 &&
+             data.examplePhrase is string && data.examplePhrase.size() <= 200 &&
+             data.tip is string && data.tip.size() <= 300 &&
+             data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100 &&
+             data.attempts is int && data.attempts >= 1 && data.attempts <= 10000 &&
+             data.resolved is bool &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -271,7 +287,8 @@ service cloud.firestore {
                            'sourceLanguage', 'targetLanguages', 'coachStyle', 'cefrLevel',
                            'dailyGoalMinutes', 'reminderEnabled', 'reminderHour',
                            'reminderMinute', 'ttsSpeed', 'themeMode', 'autoAnalyze',
-                           'autoSpeak', 'createdAt', 'updatedAt'
+                           'autoSpeak', 'aiVoiceId', 'useAiVoice', 'englishRegion',
+                           'createdAt', 'updatedAt'
                          ]) &&
                          isValidUserSettings(incoming());
         allow update: if isOwner(userId) &&
@@ -282,7 +299,8 @@ service cloud.firestore {
                            'sourceLanguage', 'targetLanguages', 'coachStyle', 'cefrLevel',
                            'dailyGoalMinutes', 'reminderEnabled', 'reminderHour',
                            'reminderMinute', 'ttsSpeed', 'themeMode', 'autoAnalyze',
-                           'autoSpeak', 'updatedAt'
+                           'autoSpeak', 'aiVoiceId', 'useAiVoice', 'englishRegion',
+                           'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && docId == 'profile';
       }
@@ -314,6 +332,35 @@ service cloud.firestore {
                            'lastFeedbackTip', 'completedAtMs', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(progressId);
+      }
+
+      match /weakSounds/{soundId} {
+        allow get: if isOwner(userId) && isValidId(soundId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(soundId) &&
+                         incoming().keys().hasAll([
+                           'languageCode', 'soundLabel', 'lessonId', 'examplePhrase',
+                           'tip', 'bestScore', 'attempts', 'resolved',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'languageCode', 'soundLabel', 'lessonId', 'examplePhrase',
+                           'tip', 'bestScore', 'attempts', 'resolved',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidWeakSound(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(soundId) &&
+                         isValidWeakSound(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().languageCode == existing().languageCode &&
+                         incoming().soundLabel == existing().soundLabel &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'bestScore', 'attempts', 'tip', 'examplePhrase',
+                           'resolved', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(soundId);
       }
     }
   }

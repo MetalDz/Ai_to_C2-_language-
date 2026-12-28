@@ -7,6 +7,10 @@ import com.example.model.AccentLesson
 import com.example.model.AccentLessonContent
 import com.example.model.AccentSoundIssue
 import com.example.model.CoachStyle
+import com.example.model.GrammarFillExercise
+import com.example.model.GrammarRuleCard
+import com.example.model.LessonTrack
+import com.example.model.ListeningQuizItem
 import com.example.model.SpeechLanguage
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
@@ -69,7 +73,46 @@ class AiAccentRepository {
                 ),
                 description = "4 to 8 progressive spoken drills for this lesson (use 6-8 individual letters/sounds for A0 alphabet lessons, 4-5 focused phrases for A1-C2).",
             ),
+            "grammarRule" to Schema.obj(
+                properties = mapOf(
+                    "title" to Schema.string(description = "Short grammar rule title."),
+                    "pattern" to Schema.string(description = "Formula pattern (e.g. Subject + am/is/are + Complement)."),
+                    "explanation" to Schema.string(description = "Concise friendly explanation (1-2 sentences)."),
+                    "correctExample" to Schema.string(description = "Natural correct spoken example in the target language."),
+                    "commonMistake" to Schema.string(description = "Common learner mistake to avoid."),
+                ),
+                nullable = true,
+            ),
+            "grammarExercises" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "prompt" to Schema.string(description = "Short instruction label."),
+                        "blankSentence" to Schema.string(description = "Sentence in the target language with ___ blank."),
+                        "options" to Schema.array(items = Schema.string(), description = "3 short answer choices."),
+                        "correctOption" to Schema.string(description = "Exact matching string from options."),
+                        "explanation" to Schema.string(description = "One-sentence explanation in English."),
+                        "spokenTarget" to Schema.string(description = "Full corrected sentence to speak aloud."),
+                    ),
+                ),
+                description = "3 fill-in-the-blank exercises for GRAMMAR lessons; empty array for other tracks.",
+            ),
+            "listeningItems" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "focusContrast" to Schema.string(description = "Contrast tested (e.g. /iː/ vs /ɪ/ or THIRteen vs thirTEEN)."),
+                        "audioTextA" to Schema.string(description = "First spoken option text in the target language."),
+                        "audioTextB" to Schema.string(description = "Second contrasting spoken option text in the target language."),
+                        "targetIsA" to Schema.boolean(description = "True if the mystery audio should play audioTextA, false for audioTextB."),
+                        "promptLabel" to Schema.string(description = "Short question asked to the listener."),
+                        "optionALabel" to Schema.string(description = "Short label for choice A."),
+                        "optionBLabel" to Schema.string(description = "Short label for choice B."),
+                        "explanation" to Schema.string(description = "Concise ear-training explanation."),
+                    ),
+                ),
+                description = "3 auditory discrimination quizzes for LISTENING lessons; empty array for other tracks.",
+            ),
         ),
+        optionalProperties = listOf("grammarRule", "grammarExercises", "listeningItems"),
     )
 
     private val evaluationSchema = Schema.obj(
@@ -82,6 +125,15 @@ class AiAccentRepository {
             "verdict" to Schema.string(description = "Short encouraging 4-8 word headline (e.g. 'Crisp rhythm — soften the R')."),
             "praisePoint" to Schema.string(description = "One specific, honest sound or rhythmic detail the speaker got right."),
             "drillTip" to Schema.string(description = "One actionable physical tip (tongue/lips/breath/stress) to jump higher on the next take."),
+            "weakSoundTag" to Schema.string(description = "Short 1-4 word label for the single weakest sound/rule if overallScore < 80 (e.g. 'TH /θ/', 'Schwa /ə/', '-ed endings'), else empty string."),
+            "targetContour" to Schema.array(
+                items = Schema.integer(),
+                description = "Exactly 8 integers (15-95) sketching the ideal native pitch/stress contour across the target phrase.",
+            ),
+            "spokenContour" to Schema.array(
+                items = Schema.integer(),
+                description = "Exactly 8 integers (15-95) sketching the learner's actual pitch/stress contour heard in the recording.",
+            ),
             "corrections" to Schema.array(
                 items = Schema.obj(
                     properties = mapOf(
@@ -94,6 +146,7 @@ class AiAccentRepository {
                 description = "Up to 3 specific pronunciation corrections heard in the audio. Empty array only if truly near-native spotless.",
             ),
         ),
+        optionalProperties = listOf("weakSoundTag", "targetContour", "spokenContour"),
     )
 
     private fun lessonConfig(level: ThinkingLevel) = generationConfig {
@@ -218,22 +271,24 @@ class AiAccentRepository {
             lessonCache[cacheKey]?.let { return it }
         }
 
-        val itemCountHint = if (lesson.level.stageIndex == 0) {
-            "6 to 8 authentic alphabet/script letters or core sounds"
-        } else {
-            "4 natural progressive spoken drills"
+        val trackDirective = when (lesson.track) {
+            LessonTrack.ACCENT -> "Provide ${if (lesson.level.stageIndex == 0) "6 to 8 authentic alphabet/script letters or core sounds" else "4 natural progressive spoken drills"} tailored authentically to ${language.displayName}. Leave grammarExercises and listeningItems empty."
+            LessonTrack.DEEP_ACCENT -> "Provide 4 deep phonetic mechanics drills with crystal-clear IPA, tongue/airflow/voicing precision tips, and regional/connected-speech nuance in ${language.displayName}. Leave grammarExercises and listeningItems empty."
+            LessonTrack.GRAMMAR -> "Populate grammarRule (title, pattern formula, explanation, correctExample, commonMistake), exactly 3 grammarExercises (fill-in-the-blank with 3 distinct options, correctOption matching one option, explanation, and spokenTarget), AND 4 spoken drill items practicing that exact grammar smoothly with natural stress and linking in ${language.displayName}."
+            LessonTrack.LISTENING -> "Populate exactly 3 listeningItems (minimal pairs, stress shifts, reductions, or intonation contrasts with audioTextA, audioTextB, targetIsA, promptLabel, optionALabel, optionBLabel, and explanation), AND 3 spoken drill items in ${language.displayName} so the learner practices saying the same contrasts aloud."
         }
         val prompt = """
-            Build accent-training lesson content in ${language.displayName} (${language.nativeName}, ${language.bcp47}):
+            Build ${lesson.track.label} lesson content in ${language.displayName} (${language.nativeName}, ${language.bcp47}):
+            - Track: ${lesson.track.label} (${lesson.track.badge})
             - CEFR Stage: ${lesson.level.code} — ${lesson.level.title}
-            - Lesson ${lesson.orderIndex + 1}/28: ${lesson.title}
+            - Lesson: ${lesson.title}
             - Skill Focus: ${lesson.focusSkill}
             - Pedagogical Goal: ${lesson.aiPromptFocus}
 
-            Provide $itemCountHint tailored authentically to ${language.displayName}.
+            $trackDirective
             For A0 alphabet/sound lessons, include real native letters/characters (e.g., Hiragana for Japanese, Arabic letters, Hangul for Korean, accented vowels/consonants for Spanish/French/German/Portuguese/Italian) with clear example words.
-            For A1-C2 lessons, write natural spoken phrases calibrated strictly to ${lesson.level.code} complexity (progressing from simple greetings at A1 up to subtle, idiomatic, near-native rhetoric at C2).
-            For every item, make speakText clean plain text suitable for Text-to-Speech in ${language.displayName}, include accurate IPA, a CAPS-stressed phoneticCue, and a concrete physical mouthTip written in English.
+            For A1-C2 lessons, write natural spoken phrases calibrated strictly to ${lesson.level.code} complexity.
+            For every spoken item, make speakText clean plain text suitable for Text-to-Speech in ${language.displayName}, include accurate IPA, a CAPS-stressed phoneticCue, and a concrete physical mouthTip written in English.
         """.trimIndent()
 
         val jsonString = runWithFallback(
@@ -294,9 +349,10 @@ class AiAccentRepository {
             1. Score overallScore, clarityScore, rhythmScore, and intonationScore (0-100) calibrated fairly to ${lesson.level.code}.
                At A0, focus on accurate individual sound/letter articulation; at C1/C2, hold them to fine-grained native prosody and vowel purity.
             2. Write heardAs describing accurately what the speaker actually produced.
-            3. Highlight one genuine praisePoint.
-            4. Give one high-leverage drillTip for the next attempt.
-            5. In corrections, list up to 3 specific sound/word issues actually heard in the recording with physical mouthTip guidance and a short retryPhrase in ${language.displayName}.
+            3. Highlight one genuine praisePoint and one high-leverage drillTip for the next attempt.
+            4. Provide targetContour (8 integers 15-95) for the ideal pitch/stress arc across "$spokenTarget", and spokenContour (8 integers 15-95) for the learner's actual heard pitch/stress arc.
+            5. If overallScore < 80, set weakSoundTag to the single concise sound/rule to practice again (e.g. "TH /θ/", "Schwa /ə/", "Flap T", "-ed endings"); otherwise "".
+            6. In corrections, list up to 3 specific sound/word issues actually heard in the recording with physical mouthTip guidance and a short retryPhrase in ${language.displayName}.
         """.trimIndent()
 
         val multimodalPrompt = content {
@@ -361,12 +417,84 @@ class AiAccentRepository {
                 }
             }
         }
+        val grammarRuleObj = obj.optJSONObject("grammarRule")
+        val grammarRule = grammarRuleObj?.let { gr ->
+            val title = gr.optCleanString("title")
+            val pattern = gr.optCleanString("pattern")
+            if (title.isBlank() && pattern.isBlank()) null else {
+                GrammarRuleCard(
+                    title = title.ifBlank { lesson.title },
+                    pattern = pattern,
+                    explanation = gr.optCleanString("explanation"),
+                    correctExample = gr.optCleanString("correctExample"),
+                    commonMistake = gr.optCleanString("commonMistake"),
+                )
+            }
+        }
+        val grArr = obj.optJSONArray("grammarExercises")
+        val grammarExercises = buildList {
+            if (grArr != null) {
+                for (i in 0 until grArr.length()) {
+                    val ex = grArr.optJSONObject(i) ?: continue
+                    val blank = ex.optCleanString("blankSentence")
+                    val optsArr = ex.optJSONArray("options")
+                    val opts = buildList {
+                        if (optsArr != null) {
+                            for (j in 0 until optsArr.length()) {
+                                val v = optsArr.optString(j, "").trim()
+                                if (v.isNotBlank()) add(v)
+                            }
+                        }
+                    }
+                    val correct = ex.optCleanString("correctOption")
+                    if (blank.isBlank() || opts.size < 2 || correct.isBlank()) continue
+                    add(
+                        GrammarFillExercise(
+                            id = "${lesson.id}_gx_$i",
+                            prompt = ex.optCleanString("prompt", "Choose the best form"),
+                            blankSentence = blank,
+                            options = opts.take(4),
+                            correctOption = correct,
+                            explanation = ex.optCleanString("explanation"),
+                            spokenTarget = ex.optCleanString("spokenTarget", blank.replace("___", correct)),
+                        ),
+                    )
+                }
+            }
+        }
+        val listenArr = obj.optJSONArray("listeningItems")
+        val listeningItems = buildList {
+            if (listenArr != null) {
+                for (i in 0 until listenArr.length()) {
+                    val q = listenArr.optJSONObject(i) ?: continue
+                    val textA = q.optCleanString("audioTextA")
+                    val textB = q.optCleanString("audioTextB")
+                    if (textA.isBlank() || textB.isBlank()) continue
+                    add(
+                        ListeningQuizItem(
+                            id = "${lesson.id}_lq_$i",
+                            focusContrast = q.optCleanString("focusContrast", lesson.focusSkill),
+                            audioTextA = textA,
+                            audioTextB = textB,
+                            targetIsA = q.optBoolean("targetIsA", true),
+                            promptLabel = q.optCleanString("promptLabel", "Which did you hear?"),
+                            optionALabel = q.optCleanString("optionALabel", textA),
+                            optionBLabel = q.optCleanString("optionBLabel", textB),
+                            explanation = q.optCleanString("explanation"),
+                        ),
+                    )
+                }
+            }
+        }
         return AccentLessonContent(
             lessonId = lesson.id,
             languageCode = language.bcp47,
             coachIntro = obj.optCleanString("coachIntro", lesson.subtitle),
             prosodyNote = obj.optCleanString("prosodyNote", "Pass at ${lesson.passScore}% to unlock the next lesson."),
             items = items,
+            grammarRule = grammarRule,
+            grammarExercises = grammarExercises,
+            listeningItems = listeningItems,
         )
     }
 
@@ -401,6 +529,15 @@ class AiAccentRepository {
             }
         }.take(3)
 
+        fun readContour(key: String): List<Int> {
+            val arr = obj.optJSONArray(key) ?: return emptyList()
+            return buildList {
+                for (i in 0 until arr.length()) {
+                    add(arr.optInt(i, 50).coerceIn(10, 100))
+                }
+            }.take(10)
+        }
+
         return AccentEvaluationResult(
             overallScore = overall,
             clarityScore = clarity,
@@ -413,6 +550,9 @@ class AiAccentRepository {
             drillTip = obj.optCleanString("drillTip"),
             corrections = corrections,
             evaluatedItemId = evaluatedItemId,
+            targetContour = readContour("targetContour"),
+            spokenContour = readContour("spokenContour"),
+            weakSoundTag = obj.optCleanString("weakSoundTag").take(48),
         )
     }
 }

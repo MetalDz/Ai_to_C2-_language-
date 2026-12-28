@@ -4,7 +4,10 @@ import com.example.data.AccentCurriculum
 import com.example.data.AiAccentRepository
 import com.example.model.AccentLessonProgress
 import com.example.model.AccentLevel
+import com.example.model.AiVoiceProfile
 import com.example.model.CefrLevel
+import com.example.model.LessonTrack
+import com.example.model.RegionalAccent
 import com.example.model.SpeechLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -172,5 +175,46 @@ class AccentCurriculumTest {
 
         val belowPass = repo.parseEvaluationJson(evalJson, passScore = 90, evaluatedItemId = "a1_l1_0")
         assertFalse(belowPass.passed)
+    }
+
+    @Test
+    fun voices_has5MaleAnd5FemaleUniqueProfilesAndRegionMapping() {
+        assertEquals(5, AiVoiceProfile.maleVoices.size)
+        assertEquals(5, AiVoiceProfile.femaleVoices.size)
+        val allIds = AiVoiceProfile.entries.map { it.id }.toSet()
+        val allGeminiNames = AiVoiceProfile.entries.map { it.geminiVoiceName }.toSet()
+        assertEquals(10, allIds.size)
+        assertEquals(10, allGeminiNames.size)
+
+        assertEquals("en-GB", RegionalAccent.UK.resolveLanguageTag("en-US"))
+        assertEquals("en-AU", RegionalAccent.AU.resolveLanguageTag("en-US"))
+        assertEquals("en-US", RegionalAccent.AUTO.resolveLanguageTag("en-US"))
+        assertEquals("es-ES", RegionalAccent.UK.resolveLanguageTag("es-ES"))
+    }
+
+    @Test
+    fun tracks_haveExpectedCountsAndIndependentUnlocking() {
+        assertEquals(28, AccentCurriculum.lessonsForTrack(LessonTrack.ACCENT).size)
+        assertEquals(14, AccentCurriculum.lessonsForTrack(LessonTrack.GRAMMAR).size)
+        assertEquals(14, AccentCurriculum.lessonsForTrack(LessonTrack.DEEP_ACCENT).size)
+        assertEquals(7, AccentCurriculum.lessonsForTrack(LessonTrack.LISTENING).size)
+        assertEquals(63, AccentCurriculum.allTrackLessons.size)
+
+        val grammar = AccentCurriculum.lessonsForTrack(LessonTrack.GRAMMAR)
+        val emptyProgress = emptyMap<String, AccentLessonProgress>()
+        assertTrue(AccentCurriculum.isLessonUnlocked(grammar[0], emptyProgress))
+        assertFalse(AccentCurriculum.isLessonUnlocked(grammar[1], emptyProgress))
+        assertEquals("a0_g1", AccentCurriculum.recommendedNextLesson(emptyProgress, LessonTrack.GRAMMAR).id)
+        assertEquals("a0_d1", AccentCurriculum.recommendedNextLesson(emptyProgress, LessonTrack.DEEP_ACCENT).id)
+        assertEquals("a0_e1", AccentCurriculum.recommendedNextLesson(emptyProgress, LessonTrack.LISTENING).id)
+
+        val starterGrammar = AccentCurriculum.builtInContentIfAvailable(grammar[0], SpeechLanguage.ENGLISH)
+        assertNotNull(starterGrammar?.grammarRule)
+        assertTrue(starterGrammar!!.grammarExercises.isNotEmpty())
+        val starterEar = AccentCurriculum.builtInContentIfAvailable(
+            AccentCurriculum.lessonsForTrack(LessonTrack.LISTENING).first(),
+            SpeechLanguage.ENGLISH,
+        )
+        assertTrue(starterEar!!.listeningItems.isNotEmpty())
     }
 }

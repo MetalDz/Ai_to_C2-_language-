@@ -6,8 +6,18 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.IgnoreExtraProperties
 
+enum class LessonTrack(
+    val label: String,
+    val badge: String,
+) {
+    ACCENT("Accent", "Core"),
+    GRAMMAR("Grammar", "Rules"),
+    DEEP_ACCENT("Deep Accent", "Mechanics"),
+    LISTENING("Ear Training", "Quiz");
+}
+
 /**
- * 7-stage progressive accent curriculum running from foundational alphabet sounds (A0)
+ * 7-stage progressive curriculum running from foundational alphabet sounds (A0)
  * all the way to near-native mastery (C2).
  */
 enum class AccentLevel(
@@ -87,6 +97,36 @@ data class AccentDrillItem(
     val isSoundUnit: Boolean = false,
 )
 
+data class GrammarRuleCard(
+    val title: String,
+    val pattern: String,
+    val explanation: String,
+    val correctExample: String,
+    val commonMistake: String,
+)
+
+data class GrammarFillExercise(
+    val id: String,
+    val prompt: String,
+    val blankSentence: String,
+    val options: List<String>,
+    val correctOption: String,
+    val explanation: String,
+    val spokenTarget: String,
+)
+
+data class ListeningQuizItem(
+    val id: String,
+    val focusContrast: String,
+    val audioTextA: String,
+    val audioTextB: String,
+    val targetIsA: Boolean,
+    val promptLabel: String,
+    val optionALabel: String,
+    val optionBLabel: String,
+    val explanation: String,
+)
+
 data class AccentLesson(
     val id: String,
     val orderIndex: Int,
@@ -98,6 +138,10 @@ data class AccentLesson(
     val masteryScore: Int = 90,
     val aiPromptFocus: String,
     val builtInEnglishItems: List<AccentDrillItem> = emptyList(),
+    val track: LessonTrack = LessonTrack.ACCENT,
+    val builtInGrammarRule: GrammarRuleCard? = null,
+    val builtInGrammarExercises: List<GrammarFillExercise> = emptyList(),
+    val builtInListeningItems: List<ListeningQuizItem> = emptyList(),
 )
 
 data class AccentLessonContent(
@@ -106,6 +150,9 @@ data class AccentLessonContent(
     val coachIntro: String,
     val prosodyNote: String,
     val items: List<AccentDrillItem>,
+    val grammarRule: GrammarRuleCard? = null,
+    val grammarExercises: List<GrammarFillExercise> = emptyList(),
+    val listeningItems: List<ListeningQuizItem> = emptyList(),
 )
 
 data class AccentSoundIssue(
@@ -127,6 +174,25 @@ data class AccentEvaluationResult(
     val drillTip: String,
     val corrections: List<AccentSoundIssue>,
     val evaluatedItemId: String = "",
+    val targetContour: List<Int> = emptyList(),
+    val spokenContour: List<Int> = emptyList(),
+    val weakSoundTag: String = "",
+)
+
+@Keep
+@IgnoreExtraProperties
+data class WeakSoundRecord(
+    @DocumentId val id: String = "",
+    val languageCode: String = SpeechLanguage.ENGLISH.bcp47,
+    val soundLabel: String = "",
+    val lessonId: String = "",
+    val examplePhrase: String = "",
+    val tip: String = "",
+    val bestScore: Int = 0,
+    val attempts: Int = 1,
+    val resolved: Boolean = false,
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null,
 )
 
 @Keep
@@ -188,5 +254,6 @@ data class AccentStageSummary(
 data class AccentStudioState(
     val selectedLanguage: SpeechLanguage = SpeechLanguage.ENGLISH,
     val selectedLevelFilter: AccentLevel = AccentLevel.A0,
+    val selectedTrack: LessonTrack = LessonTrack.ACCENT,
     val activeLesson: ActiveAccentLessonState? = null,
 )

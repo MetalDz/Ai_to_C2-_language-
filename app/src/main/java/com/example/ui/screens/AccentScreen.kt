@@ -58,8 +58,12 @@ import com.example.model.AccentLessonProgress
 import com.example.model.AccentLevel
 import com.example.model.AccentStageSummary
 import com.example.model.AccentStudioState
+import com.example.model.AiVoiceProfile
+import com.example.model.LessonTrack
 import com.example.model.SpeechLanguage
+import com.example.model.WeakSoundRecord
 import com.example.ui.components.AppIcons
+import com.example.ui.components.WeakSoundQueueCard
 import com.example.ui.theme.FluentTheme
 import com.example.ui.theme.FrauncesFamily
 
@@ -68,23 +72,33 @@ import com.example.ui.theme.FrauncesFamily
 fun AccentScreen(
     accentState: AccentStudioState,
     allProgress: List<AccentLessonProgress>,
+    weakSounds: List<WeakSoundRecord>,
+    activeVoice: AiVoiceProfile,
     onSelectLanguage: (SpeechLanguage) -> Unit,
+    onSelectTrack: (LessonTrack) -> Unit,
     onSelectLevelFilter: (AccentLevel) -> Unit,
+    onOpenVoicePicker: () -> Unit,
+    onDrillWeakSound: (WeakSoundRecord) -> Unit,
+    onDismissWeakSound: (WeakSoundRecord) -> Unit,
     onOpenLesson: (AccentLesson) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val language = accentState.selectedLanguage
+    val track = accentState.selectedTrack
     val progressByLesson = remember(allProgress, language) {
         AccentCurriculum.progressMapForLanguage(allProgress, language)
     }
-    val stageSummaries = remember(progressByLesson) {
-        AccentCurriculum.stageSummaries(progressByLesson)
+    val trackLessons = remember(track) {
+        AccentCurriculum.lessonsForTrack(track)
     }
-    val currentLevel = remember(progressByLesson) {
-        AccentCurriculum.currentLevel(progressByLesson)
+    val stageSummaries = remember(progressByLesson, track) {
+        AccentCurriculum.stageSummaries(progressByLesson, track)
     }
-    val nextLesson = remember(progressByLesson) {
-        AccentCurriculum.recommendedNextLesson(progressByLesson)
+    val currentLevel = remember(progressByLesson, track) {
+        AccentCurriculum.currentLevel(progressByLesson, track)
+    }
+    val nextLesson = remember(progressByLesson, track) {
+        AccentCurriculum.recommendedNextLesson(progressByLesson, track)
     }
     val averageScore = remember(progressByLesson) {
         AccentCurriculum.averageBestScore(progressByLesson)
@@ -92,11 +106,14 @@ fun AccentScreen(
     val completedTotal = remember(stageSummaries) {
         stageSummaries.sumOf { it.completedCount }
     }
-    val totalLessons = AccentCurriculum.allLessons.size
-    val selectedLevelLessons = remember(accentState.selectedLevelFilter) {
-        AccentCurriculum.lessonsForLevel(accentState.selectedLevelFilter)
+    val totalLessons = trackLessons.size
+    val selectedLevelLessons = remember(accentState.selectedLevelFilter, track) {
+        AccentCurriculum.lessonsFor(accentState.selectedLevelFilter, track)
     }
     val selectedSummary = stageSummaries.firstOrNull { it.level == accentState.selectedLevelFilter }
+    val languageWeakSounds = remember(weakSounds, language) {
+        weakSounds.filter { it.languageCode.equals(language.bcp47, ignoreCase = true) }
+    }
 
     Box(
         contentAlignment = Alignment.TopCenter,
@@ -118,6 +135,119 @@ fun AccentScreen(
                     nextLesson = nextLesson,
                     onContinueClick = { onOpenLesson(nextLesson) },
                 )
+            }
+
+            item(key = "accent_track_strip") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.accent_tracks_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Surface(
+                            onClick = onOpenVoicePicker,
+                            shape = RoundedCornerShape(99.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("accent_voice_picker_pill"),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.RecordVoiceOver,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "${activeVoice.displayName} · ${activeVoice.gender.label}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        LessonTrack.entries.forEach { itemTrack ->
+                            val selected = itemTrack == track
+                            val trackDone = AccentCurriculum.lessonsForTrack(itemTrack)
+                                .count { progressByLesson[it.id]?.completed == true }
+                            val trackAll = AccentCurriculum.lessonsForTrack(itemTrack).size
+                            Surface(
+                                onClick = { onSelectTrack(itemTrack) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("accent_track_${itemTrack.name.lowercase()}"),
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = itemTrack.label,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        softWrap = false,
+                                    )
+                                    Text(
+                                        text = "$trackDone/$trackAll · ${itemTrack.badge}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (languageWeakSounds.isNotEmpty()) {
+                item(key = "accent_weak_sounds") {
+                    WeakSoundQueueCard(
+                        weakSounds = languageWeakSounds,
+                        onDrillSound = onDrillWeakSound,
+                        onDismissSound = onDismissWeakSound,
+                    )
+                }
             }
 
             item(key = "accent_language_strip") {

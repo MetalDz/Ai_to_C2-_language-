@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.example.model.AiVoiceProfile
+import com.example.model.VoiceGender
 import java.util.Locale
 
 private const val TAG = "TextToSpeechMgr"
@@ -39,6 +41,8 @@ class TextToSpeechManager(context: Context) {
     private val pendingQueue = ArrayDeque<PendingSpeech>()
     private val queueLock = Any()
     private val bestVoiceCache = mutableMapOf<String, Voice?>()
+    @Volatile
+    private var preferredProfile: AiVoiceProfile = AiVoiceProfile.CHARON
 
     private val _activeUtteranceId = MutableStateFlow<String?>(null)
     val activeUtteranceId: StateFlow<String?> = _activeUtteranceId.asStateFlow()
@@ -112,6 +116,13 @@ class TextToSpeechManager(context: Context) {
         }
     }
 
+    fun setVoiceProfile(profile: AiVoiceProfile) {
+        if (preferredProfile.id != profile.id) {
+            preferredProfile = profile
+            synchronized(bestVoiceCache) { bestVoiceCache.clear() }
+        }
+    }
+
     /**
      * Speaks a single utterance immediately, toggling off if the same utteranceId is currently playing.
      */
@@ -121,12 +132,13 @@ class TextToSpeechManager(context: Context) {
         utteranceId: String,
         speechRate: Float = 1.0f,
     ) {
+        val profile = preferredProfile
         speakWithRate(
             text = text,
             languageTag = languageTag,
             utteranceId = utteranceId,
-            speechRate = speechRate,
-            pitch = NATURAL_SPEECH_PITCH,
+            speechRate = (speechRate * profile.rateMultiplier).coerceIn(0.65f, 1.35f),
+            pitch = profile.pitchFallback,
         )
     }
 
@@ -249,9 +261,11 @@ class TextToSpeechManager(context: Context) {
     }
 
     private fun applyBestVoiceForLocale(engine: TextToSpeech, locale: Locale, languageTag: String) {
+        val profile = preferredProfile
+        val cacheKey = "$languageTag|${profile.gender.name}|${profile.id}"
         val cached = synchronized(bestVoiceCache) {
-            if (bestVoiceCache.containsKey(languageTag)) {
-                return@synchronized Pair(true, bestVoiceCache[languageTag])
+            if (bestVoiceCache.containsKey(cacheKey)) {
+                return@synchronized Pair(true, bestVoiceCache[cacheKey])
             }
             Pair(false, null)
         }
@@ -262,30 +276,59 @@ class TextToSpeechManager(context: Context) {
             val candidate = runCatching {
                 val targetLang = locale.language.lowercase(Locale.ROOT)
                 val targetCountry = locale.country.lowercase(Locale.ROOT)
-                engine.voices
+                val matchingVoices = engine.voices
                     ?.filter { voice ->
                         voice.locale.language.equals(targetLang, ignoreCase = true) &&
                             !voice.isNetworkConnectionRequired &&
                             voice.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) != true
                     }
-                    ?.maxByOrNull { voice ->
-                        var score = voice.quality * 10
-                        if (targetCountry.isNotEmpty() && voice.locale.country.equals(targetCountry, ignoreCase = true)) {
-                            score += 400
-                        }
-                        val lowerName = voice.name.lowercase(Locale.ROOT)
-                        if ("neural" in lowerName || "natural" in lowerName || "enhanced" in lowerName || "studio" in lowerName) {
-                            score += 180
-                        }
-                        if ("wavenet" in lowerName || "local" in lowerName) {
-                            score += 80
-                        }
-                        score -= voice.latency
-                        score
+                    .orEmpty()
+                val sortedVoices = matchingVoices.sortedByDescending { voice ->
+                    var score = voice.quality * 10
+                    if (targetCountry.isNotEmpty() && voice.locale.country.equals(targetCountry, ignoreCase = true)) {
+                        score += 400
                     }
+                    val lowerName = voice.name.lowercase(Locale.ROOT)
+                    if ("neural" in lowerName || "natural" in lowerName || "enhanced" in lowerName || "studio" in lowerName) {
+                        score += 180
+                    }
+                    if ("wavenet" in lowerName || "local" in lowerName) {
+                        score += 80
+                    }
+                    val isLikelyMale = "male" in lowerName && "female" !in lowerName ||
+                        "-m-" in lowerName || "_m_" in lowerName || lowerName.endsWith("-m") ||
+                        "iom" in lowerName || "sfg" !in lowerName && ("tpd" in lowerName || "iol" in lowerName)
+                    val isLikelyFemale = "female" in lowerName || "-f-" in lowerName || "_f_" in lowerName ||
+                        lowerName.endsWith("-f") || "iob" in lowerName || "sfg" in lowerName || "tpc" in lowerName
+                    when (profile.gender) {
+                        VoiceGender.MALE -> {
+                            if (isLikelyMale) score += 260
+                            if (isLikelyFemale) score -= 180
+                        }
+                        VoiceGender.FEMALE -> {
+                            if (isLikelyFemale) score += 260
+                            if (isLikelyMale) score -= 180
+                        }
+                    }
+                    score -= voice.latency
+                    score
+                }
+                if (sortedVoices.size > 1) {
+                    val genderBucket = if (profile.gender == VoiceGender.MALE) {
+                        AiVoiceProfile.maleVoices.indexOf(profile)
+                    } else {
+                        AiVoiceProfile.femaleVoices.indexOf(profile)
+                    }.coerceAtLeast(0)
+                    // Prefer top quality voice, gently cycling among same-country matches for variety
+                    val topCountry = sortedVoices.first().locale.country
+                    val sameRegion = sortedVoices.filter { it.locale.country.equals(topCountry, ignoreCase = true) }
+                    sameRegion.getOrNull(genderBucket % sameRegion.size.coerceAtLeast(1)) ?: sortedVoices.first()
+                } else {
+                    sortedVoices.firstOrNull()
+                }
             }.getOrNull()
             synchronized(bestVoiceCache) {
-                bestVoiceCache[languageTag] = candidate
+                bestVoiceCache[cacheKey] = candidate
             }
             candidate
         }

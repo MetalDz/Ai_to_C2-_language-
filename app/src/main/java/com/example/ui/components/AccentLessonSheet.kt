@@ -74,6 +74,7 @@ import com.example.model.AccentEvaluationState
 import com.example.model.AccentLessonContentState
 import com.example.model.AccentSoundIssue
 import com.example.model.ActiveAccentLessonState
+import com.example.model.AiVoiceProfile
 import com.example.speech.VoiceRecorderManager
 import com.example.ui.theme.FluentTheme
 import com.example.ui.theme.FrauncesFamily
@@ -84,9 +85,11 @@ private const val MAX_RECORD_SECONDS = 20
 @Composable
 fun AccentLessonSheet(
     state: ActiveAccentLessonState,
+    activeVoice: AiVoiceProfile,
     activeUtteranceId: String?,
     hasMicPermission: Boolean,
     onRequestMicPermission: () -> Unit,
+    onOpenVoicePicker: () -> Unit,
     onSelectItem: (Int) -> Unit,
     onPlayModel: (text: String, utteranceId: String) -> Unit,
     onPlaySlow: (text: String, utteranceId: String) -> Unit,
@@ -180,10 +183,37 @@ fun AccentLessonSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${state.language.badge} ${state.language.displayName} · Pass ${state.lesson.passScore}%",
+                        text = "${state.language.badge} ${state.lesson.track.label} · Pass ${state.lesson.passScore}%",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                Surface(
+                    onClick = onOpenVoicePicker,
+                    shape = RoundedCornerShape(99.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("accent_sheet_voice_button"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.RecordVoiceOver,
+                            contentDescription = stringResource(R.string.voice_picker_title),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = activeVoice.displayName,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                        )
+                    }
                 }
                 IconButton(
                     onClick = {
@@ -271,6 +301,35 @@ fun AccentLessonSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.height(10.dp))
+                    }
+
+                    // Track-specific Grammar Rule & Interactive Check
+                    cs.content.grammarRule?.let { rule ->
+                        GrammarRuleBannerCard(rule = rule)
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    if (cs.content.grammarExercises.isNotEmpty()) {
+                        GrammarExerciseStepCard(
+                            exercises = cs.content.grammarExercises,
+                            onPracticeSpoken = { spokenText ->
+                                recorder.stopPlayback()
+                                onPlayModel(spokenText, "grammar_target_model")
+                            },
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    // Track-specific Ear-Training Minimal-Pair Quizzes
+                    if (cs.content.listeningItems.isNotEmpty()) {
+                        ListeningQuizStepCard(
+                            items = cs.content.listeningItems,
+                            activeUtteranceId = activeUtteranceId,
+                            onPlayText = { text, id ->
+                                recorder.stopPlayback()
+                                onPlayModel(text, id)
+                            },
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     // Sound / Drill Selector Strip (alphabet tiles for A0, step pills for A1-C2)
@@ -868,6 +927,13 @@ private fun AccentEvaluationReportCard(
                     ScoreMeterRow(stringResource(R.string.accent_clarity_label), result.clarityScore, accentColor)
                     ScoreMeterRow(stringResource(R.string.accent_rhythm_label), result.rhythmScore, MaterialTheme.colorScheme.primary)
                     ScoreMeterRow(stringResource(R.string.accent_intonation_label), result.intonationScore, FluentTheme.colors.success)
+                }
+
+                if (result.targetContour.size >= 2 || result.spokenContour.size >= 2) {
+                    PitchRhythmContourChart(
+                        targetContour = result.targetContour,
+                        spokenContour = result.spokenContour,
+                    )
                 }
 
                 if (result.praisePoint.isNotBlank()) {

@@ -66,6 +66,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.auth.authStateFlow
 import com.example.auth.signOutGoogle
 import com.example.core.configureAppCheck
+import com.example.model.AiVoiceProfile
 import com.example.model.FlashcardItem
 import com.example.model.ThemeMode
 import com.example.notifications.ReminderHelper
@@ -76,6 +77,7 @@ import com.example.ui.components.FluentBrandWordmark
 import com.example.ui.components.GoogleAccountAvatar
 import com.example.ui.components.SettingsBottomSheet
 import com.example.ui.components.ShadowingDrillSheet
+import com.example.ui.components.VoicePickerSheet
 import com.example.ui.screens.AccentScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CoachScreen
@@ -186,6 +188,7 @@ private fun FluentAppRoot(
     val speakState by viewModel.speakState.collectAsStateWithLifecycle()
     val accentState by viewModel.accentState.collectAsStateWithLifecycle()
     val accentProgress by viewModel.accentProgress.collectAsStateWithLifecycle()
+    val weakSounds by viewModel.weakSounds.collectAsStateWithLifecycle()
     val coachState by viewModel.coachState.collectAsStateWithLifecycle()
     val phrasebookSessions by viewModel.phrasebookSessions.collectAsStateWithLifecycle()
     val liveTalkHistory by viewModel.liveTalkHistory.collectAsStateWithLifecycle()
@@ -200,8 +203,11 @@ private fun FluentAppRoot(
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
     val speechState by viewModel.speechState.collectAsStateWithLifecycle()
     val activeUtteranceId by viewModel.activeUtteranceId.collectAsStateWithLifecycle()
+    val aiVoiceLoadingUtteranceId by viewModel.aiVoiceLoadingUtteranceId.collectAsStateWithLifecycle()
+    val activeVoice = remember(preferences.aiVoiceId) { AiVoiceProfile.fromId(preferences.aiVoiceId) }
 
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showVoicePickerSheet by remember { mutableStateOf(false) }
     var pendingMicMode by remember { mutableStateOf("speak") }
     var pendingCardForMic by remember { mutableStateOf<FlashcardItem?>(null) }
 
@@ -446,8 +452,14 @@ private fun FluentAppRoot(
                         AppTab.ACCENT -> AccentScreen(
                             accentState = accentState,
                             allProgress = accentProgress,
+                            weakSounds = weakSounds,
+                            activeVoice = activeVoice,
                             onSelectLanguage = viewModel::selectAccentLanguage,
+                            onSelectTrack = viewModel::selectAccentTrack,
                             onSelectLevelFilter = viewModel::selectAccentLevelFilter,
+                            onOpenVoicePicker = { showVoicePickerSheet = true },
+                            onDrillWeakSound = viewModel::drillWeakSound,
+                            onDismissWeakSound = viewModel::dismissWeakSound,
                             onOpenLesson = viewModel::openAccentLesson,
                         )
 
@@ -590,6 +602,10 @@ private fun FluentAppRoot(
             onSetAutoSpeak = viewModel::setAutoSpeak,
             onSetTtsSpeed = viewModel::setTtsSpeed,
             onSelectThemeMode = viewModel::setThemeMode,
+            onOpenVoicePicker = {
+                showSettingsSheet = false
+                showVoicePickerSheet = true
+            },
         )
     }
 
@@ -627,12 +643,14 @@ private fun FluentAppRoot(
     accentState.activeLesson?.let { lessonState ->
         AccentLessonSheet(
             state = lessonState,
+            activeVoice = activeVoice,
             activeUtteranceId = activeUtteranceId,
             hasMicPermission = hasMicPermission,
             onRequestMicPermission = {
                 pendingMicMode = "accent"
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             },
+            onOpenVoicePicker = { showVoicePickerSheet = true },
             onSelectItem = viewModel::selectAccentDrillItem,
             onPlayModel = { text, utteranceId ->
                 viewModel.speakText(text, lessonState.language.bcp47, utteranceId)
@@ -645,6 +663,27 @@ private fun FluentAppRoot(
             onClearEvaluation = viewModel::clearAccentEvaluation,
             onNextLesson = viewModel::advanceToNextAccentLesson,
             onDismiss = viewModel::closeAccentLesson,
+        )
+    }
+
+    if (showVoicePickerSheet) {
+        val previewLang = if (selectedTab == AppTab.ACCENT) {
+            accentState.selectedLanguage
+        } else {
+            preferences.sourceLanguage
+        }
+        VoicePickerSheet(
+            selectedVoice = activeVoice,
+            useAiVoice = preferences.useAiVoice,
+            englishRegion = preferences.englishRegion,
+            previewLanguage = previewLang,
+            activeUtteranceId = activeUtteranceId,
+            loadingUtteranceId = aiVoiceLoadingUtteranceId,
+            onSelectVoice = { viewModel.setAiVoiceId(it.id) },
+            onToggleUseAiVoice = viewModel::setUseAiVoice,
+            onSelectEnglishRegion = viewModel::setEnglishRegion,
+            onPreviewVoice = viewModel::previewVoice,
+            onDismiss = { showVoicePickerSheet = false },
         )
     }
 }

@@ -9,8 +9,10 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AiVoiceProfile
 import com.example.model.CefrLevel
 import com.example.model.CoachStyle
+import com.example.model.RegionalAccent
 import com.example.model.SpeechLanguage
 import com.example.model.ThemeMode
 import com.example.model.UserPreferences
@@ -34,6 +36,9 @@ class PreferencesRepository(private val context: Context) {
         val AUTO_SPEAK = booleanPreferencesKey("auto_speak")
         val TTS_SPEED = floatPreferencesKey("tts_speed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val AI_VOICE_ID = stringPreferencesKey("ai_voice_id")
+        val USE_AI_VOICE = booleanPreferencesKey("use_ai_voice")
+        val ENGLISH_REGION = stringPreferencesKey("english_region")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -69,6 +74,9 @@ class PreferencesRepository(private val context: Context) {
             autoSpeakFirstTranslation = prefs[Keys.AUTO_SPEAK] ?: false,
             ttsSpeed = prefs[Keys.TTS_SPEED] ?: 1.0f,
             themeMode = themeMode,
+            aiVoiceId = AiVoiceProfile.fromId(prefs[Keys.AI_VOICE_ID]).id,
+            useAiVoice = prefs[Keys.USE_AI_VOICE] ?: true,
+            englishRegion = RegionalAccent.fromCode(prefs[Keys.ENGLISH_REGION]),
         )
     }
 
@@ -117,6 +125,18 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
+    suspend fun setAiVoiceId(voiceId: String) {
+        context.dataStore.edit { it[Keys.AI_VOICE_ID] = AiVoiceProfile.fromId(voiceId).id }
+    }
+
+    suspend fun setUseAiVoice(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.USE_AI_VOICE] = enabled }
+    }
+
+    suspend fun setEnglishRegion(region: RegionalAccent) {
+        context.dataStore.edit { it[Keys.ENGLISH_REGION] = region.name }
+    }
+
     suspend fun applySyncedPreferences(synced: UserPreferences) {
         context.dataStore.edit {
             it[Keys.SOURCE_LANG] = synced.sourceLanguage.bcp47
@@ -132,6 +152,9 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.AUTO_SPEAK] = synced.autoSpeakFirstTranslation
             it[Keys.TTS_SPEED] = synced.ttsSpeed.coerceIn(0.7f, 1.3f)
             it[Keys.THEME_MODE] = synced.themeMode.name
+            it[Keys.AI_VOICE_ID] = AiVoiceProfile.fromId(synced.aiVoiceId).id
+            it[Keys.USE_AI_VOICE] = synced.useAiVoice
+            it[Keys.ENGLISH_REGION] = synced.englishRegion.name
         }
     }
 }

@@ -25,6 +25,7 @@ import com.example.model.AccentLessonProgress
 import com.example.model.AccentLevel
 import com.example.model.AccentStudioState
 import com.example.model.ActiveAccentLessonState
+import com.example.model.AiVoiceProfile
 import com.example.model.CefrLevel
 import com.example.model.CloudSyncStatus
 import com.example.model.CoachMessage
@@ -34,9 +35,11 @@ import com.example.model.CoachStyle
 import com.example.model.CustomScenario
 import com.example.model.FlashcardItem
 import com.example.model.FlashcardReviewRating
+import com.example.model.LessonTrack
 import com.example.model.LiveCallPhase
 import com.example.model.LiveSessionSummary
 import com.example.model.ProgressSnapshot
+import com.example.model.RegionalAccent
 import com.example.model.ShadowingComparison
 import com.example.model.Sm2Scheduler
 import com.example.model.SpeechAnalysisResult
@@ -46,10 +49,12 @@ import com.example.model.ThemeMode
 import com.example.model.TurnFeedback
 import com.example.model.TurnPatienceMode
 import com.example.model.UserPreferences
+import com.example.model.WeakSoundRecord
 import com.example.notifications.ReminderHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.combine
+import com.example.speech.AiVoiceManager
 import com.example.speech.SentenceStreamBuffer
 import com.example.speech.SpeechRecognitionState
 import com.example.speech.SpeechRecognizerManager
@@ -156,6 +161,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
 
     private val speechRecognizer = SpeechRecognizerManager(application)
     private val ttsManager = TextToSpeechManager(application)
+    private val aiVoiceManager = AiVoiceManager(application)
 
     private var activeAnalysisJob: Job? = null
     private var activeCoachJob: Job? = null
@@ -221,6 +227,13 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
             initialValue = emptyList(),
         )
 
+    val weakSounds: StateFlow<List<WeakSoundRecord>> = cloudSync.observeWeakSounds(currentUid)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyList(),
+        )
+
     private val _accentState = MutableStateFlow(AccentStudioState())
     val accentState: StateFlow<AccentStudioState> = _accentState.asStateFlow()
 
@@ -263,7 +276,16 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
     val speechState: StateFlow<SpeechRecognitionState> = speechRecognizer.state
     val partialTranscript: StateFlow<String> = speechRecognizer.partialText
     val rmsLevel: StateFlow<Float> = speechRecognizer.rmsLevel
-    val activeUtteranceId: StateFlow<String?> = ttsManager.activeUtteranceId
+    val activeUtteranceId: StateFlow<String?> = combine(
+        aiVoiceManager.activeUtteranceId,
+        ttsManager.activeUtteranceId,
+    ) { ai, tts -> ai ?: tts }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = null,
+        )
+    val aiVoiceLoadingUtteranceId: StateFlow<String?> = aiVoiceManager.loadingUtteranceId
     val isSpeechRecognizerAvailable: Boolean = speechRecognizer.isAvailable
 
     private val _selectedTab = MutableStateFlow(AppTab.SPEAK)
@@ -509,6 +531,13 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
                         scheduleLiveListening(delayMs = LIVE_TURN_ECHO_GUARD_MS)
                     }
                 }
+            }
+        }
+
+        // Keep offline device TTS matched to the learner's selected voice profile & gender.
+        viewModelScope.launch {
+            preferences.collect { prefs ->
+                ttsManager.setVoiceProfile(AiVoiceProfile.fromId(prefs.aiVoiceId))
             }
         }
 
@@ -771,7 +800,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         pendingSendJob = null
         activeCoachJob?.cancel()
         speechRecognizer.cancel()
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         consecutiveSilenceRetries = 0
         liveSessionStartTurns = _coachState.value.userTurnCount
         currentCoachSessionIsLive = true
@@ -1095,24 +1124,115 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun stopAllSpeechPlayback() {
+        aiVoiceManager.stop()
+        ttsManager.stop()
+    }
+
     fun speakText(text: String, languageTag: String, utteranceId: String) {
         pauseMicForPlaybackIfLive(utteranceId)
-        ttsManager.speak(
-            text = text,
-            languageTag = languageTag,
-            utteranceId = utteranceId,
-            speechRate = preferences.value.ttsSpeed,
-        )
+        val prefs = preferences.value
+        val resolvedTag = prefs.englishRegion.resolveLanguageTag(languageTag)
+        val voice = AiVoiceProfile.fromId(prefs.aiVoiceId)
+        val useAi = prefs.useAiVoice && _coachState.value.liveCallPhase == LiveCallPhase.OFF
+        if (useAi) {
+            ttsManager.stop()
+            aiVoiceManager.speak(
+                text = text,
+                languageTag = resolvedTag,
+                utteranceId = utteranceId,
+                voice = voice,
+                slowPace = false,
+                onFallbackToDevice = { reason ->
+                    _toastMessage.value = reason
+                    ttsManager.speak(
+                        text = text,
+                        languageTag = resolvedTag,
+                        utteranceId = utteranceId,
+                        speechRate = prefs.ttsSpeed,
+                    )
+                },
+            )
+        } else {
+            aiVoiceManager.stop()
+            ttsManager.speak(
+                text = text,
+                languageTag = resolvedTag,
+                utteranceId = utteranceId,
+                speechRate = prefs.ttsSpeed,
+            )
+        }
     }
 
     fun speakSlowShadow(text: String, languageTag: String, utteranceId: String) {
         pauseMicForPlaybackIfLive(utteranceId)
-        ttsManager.speakWithRate(
-            text = text,
-            languageTag = languageTag,
-            utteranceId = utteranceId,
-            speechRate = 0.76f,
-        )
+        val prefs = preferences.value
+        val resolvedTag = prefs.englishRegion.resolveLanguageTag(languageTag)
+        val voice = AiVoiceProfile.fromId(prefs.aiVoiceId)
+        val useAi = prefs.useAiVoice && _coachState.value.liveCallPhase == LiveCallPhase.OFF
+        if (useAi) {
+            ttsManager.stop()
+            aiVoiceManager.speak(
+                text = text,
+                languageTag = resolvedTag,
+                utteranceId = utteranceId,
+                voice = voice,
+                slowPace = true,
+                onFallbackToDevice = { reason ->
+                    _toastMessage.value = reason
+                    ttsManager.speakWithRate(
+                        text = text,
+                        languageTag = resolvedTag,
+                        utteranceId = utteranceId,
+                        speechRate = 0.76f,
+                    )
+                },
+            )
+        } else {
+            aiVoiceManager.stop()
+            ttsManager.speakWithRate(
+                text = text,
+                languageTag = resolvedTag,
+                utteranceId = utteranceId,
+                speechRate = 0.76f,
+            )
+        }
+    }
+
+    fun previewVoice(voice: AiVoiceProfile, language: SpeechLanguage) {
+        val prefs = preferences.value
+        val resolvedTag = prefs.englishRegion.resolveLanguageTag(language.bcp47)
+        val sample = AiVoiceProfile.previewSampleFor(language)
+        val utteranceId = "voice_preview_${voice.id}"
+        if (prefs.useAiVoice) {
+            ttsManager.stop()
+            aiVoiceManager.speak(
+                text = sample,
+                languageTag = resolvedTag,
+                utteranceId = utteranceId,
+                voice = voice,
+                slowPace = false,
+                onFallbackToDevice = { reason ->
+                    _toastMessage.value = reason
+                    ttsManager.setVoiceProfile(voice)
+                    ttsManager.speak(
+                        text = sample,
+                        languageTag = resolvedTag,
+                        utteranceId = utteranceId,
+                        speechRate = prefs.ttsSpeed,
+                    )
+                },
+            )
+        } else {
+            aiVoiceManager.stop()
+            ttsManager.setVoiceProfile(voice)
+            ttsManager.speak(
+                text = sample,
+                languageTag = resolvedTag,
+                utteranceId = utteranceId,
+                speechRate = prefs.ttsSpeed,
+            )
+        }
     }
 
     fun toggleFavorite(entity: PracticeSessionEntity) {
@@ -2078,18 +2198,66 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         if (_accentState.value.selectedLanguage == language) return
         activeAccentLoadJob?.cancel()
         activeAccentEvalJob?.cancel()
-        ttsManager.stop()
+        stopAllSpeechPlayback()
+        val track = _accentState.value.selectedTrack
         val progressMap = AccentCurriculum.progressMapForLanguage(accentProgress.value, language)
-        val recommendedLevel = AccentCurriculum.currentLevel(progressMap)
+        val recommendedLevel = AccentCurriculum.currentLevel(progressMap, track)
         _accentState.value = AccentStudioState(
             selectedLanguage = language,
+            selectedTrack = track,
             selectedLevelFilter = recommendedLevel,
             activeLesson = null,
         )
     }
 
+    fun selectAccentTrack(track: LessonTrack) {
+        val current = _accentState.value
+        if (current.selectedTrack == track) return
+        val progressMap = AccentCurriculum.progressMapForLanguage(accentProgress.value, current.selectedLanguage)
+        val recommendedLevel = AccentCurriculum.currentLevel(progressMap, track)
+        _accentState.update {
+            it.copy(
+                selectedTrack = track,
+                selectedLevelFilter = recommendedLevel,
+            )
+        }
+    }
+
     fun selectAccentLevelFilter(level: AccentLevel) {
         _accentState.update { it.copy(selectedLevelFilter = level) }
+    }
+
+    fun drillWeakSound(record: WeakSoundRecord) {
+        val language = SpeechLanguage.fromCode(record.languageCode)
+        val matchingLesson = AccentCurriculum.allTrackLessons.firstOrNull { it.id == record.lessonId }
+        val progressMap = AccentCurriculum.progressMapForLanguage(accentProgress.value, language)
+        if (matchingLesson != null && AccentCurriculum.isLessonUnlocked(matchingLesson, progressMap)) {
+            _accentState.update {
+                it.copy(
+                    selectedLanguage = language,
+                    selectedTrack = matchingLesson.track,
+                    selectedLevelFilter = matchingLesson.level,
+                )
+            }
+            openAccentLesson(matchingLesson)
+        } else {
+            val phrase = record.examplePhrase.ifBlank { record.soundLabel }
+            openShadowDrill(
+                targetPhrase = phrase,
+                language = language,
+                stressCue = record.tip,
+            )
+        }
+    }
+
+    fun dismissWeakSound(record: WeakSoundRecord) {
+        if (currentUid.isBlank()) return
+        viewModelScope.launch {
+            cloudSync.dismissWeakSound(record).onFailure { err ->
+                Log.w(TAG, "Failed to dismiss weak sound", err)
+                _toastMessage.value = "Couldn't remove that sound right now."
+            }
+        }
     }
 
     fun openAccentLesson(lesson: AccentLesson) {
@@ -2103,7 +2271,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
             endLiveCall(showSummaryIfActive = false)
         }
         speechRecognizer.cancel()
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         activeAccentLoadJob?.cancel()
         activeAccentEvalJob?.cancel()
 
@@ -2113,6 +2281,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
 
         _accentState.update {
             it.copy(
+                selectedTrack = lesson.track,
                 selectedLevelFilter = lesson.level,
                 activeLesson = ActiveAccentLessonState(
                     lesson = lesson,
@@ -2216,13 +2385,13 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
     fun closeAccentLesson() {
         activeAccentLoadJob?.cancel()
         activeAccentEvalJob?.cancel()
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         _accentState.update { it.copy(activeLesson = null) }
     }
 
     fun selectAccentDrillItem(index: Int) {
         activeAccentEvalJob?.cancel()
-        ttsManager.stop()
+        stopAllSpeechPlayback()
         _accentState.update { state ->
             val active = state.activeLesson ?: return@update state
             val maxIndex = ((active.contentState as? AccentLessonContentState.Ready)?.content?.items?.size ?: 1) - 1
@@ -2257,7 +2426,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         val activeSnapshot = _accentState.value.activeLesson ?: return
         activeAccentEvalJob?.cancel()
-        ttsManager.stop()
+        stopAllSpeechPlayback()
 
         val lesson = activeSnapshot.lesson
         val language = activeSnapshot.language
@@ -2286,7 +2455,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
                 )
 
                 val prevMap = AccentCurriculum.progressMapForLanguage(accentProgress.value, language)
-                val prevLevel = AccentCurriculum.currentLevel(prevMap)
+                val prevLevel = AccentCurriculum.currentLevel(prevMap, lesson.track)
                 val wasAlreadyCompleted = prevMap[lesson.id]?.completed == true
                 val isNowPassed = wasAlreadyCompleted || result.passed
 
@@ -2300,7 +2469,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
                     completed = isNowPassed,
                 )
                 val updatedMap = prevMap + (lesson.id to simulatedProgress)
-                val nextLevel = AccentCurriculum.currentLevel(updatedMap)
+                val nextLevel = AccentCurriculum.currentLevel(updatedMap, lesson.track)
                 val leveledUp = if (nextLevel.stageIndex > prevLevel.stageIndex) nextLevel else null
 
                 if (leveledUp != null) {
@@ -2339,6 +2508,38 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
                             feedbackTip = result.drillTip,
                         ).onFailure { err ->
                             Log.w(TAG, "Failed to sync accent progress", err)
+                        }
+                    }
+                    val matchingExistingWeak = weakSounds.value.firstOrNull { ws ->
+                        ws.languageCode.equals(language.bcp47, ignoreCase = true) &&
+                            ((result.weakSoundTag.isNotBlank() && ws.soundLabel.equals(result.weakSoundTag, ignoreCase = true)) ||
+                                ws.lessonId == lesson.id)
+                    }
+                    if (result.weakSoundTag.isNotBlank() && result.overallScore < 80) {
+                        launch {
+                            cloudSync.recordWeakSound(
+                                language = language,
+                                soundLabel = result.weakSoundTag,
+                                lessonId = lesson.id,
+                                examplePhrase = overrideText ?: item.speakText,
+                                tip = result.drillTip,
+                                score = result.overallScore,
+                            ).onFailure { err ->
+                                Log.w(TAG, "Failed to record weak sound", err)
+                            }
+                        }
+                    } else if (result.overallScore >= 80 && matchingExistingWeak != null) {
+                        launch {
+                            cloudSync.recordWeakSound(
+                                language = language,
+                                soundLabel = matchingExistingWeak.soundLabel,
+                                lessonId = matchingExistingWeak.lessonId,
+                                examplePhrase = matchingExistingWeak.examplePhrase,
+                                tip = result.drillTip.ifBlank { matchingExistingWeak.tip },
+                                score = result.overallScore,
+                            ).onFailure { err ->
+                                Log.w(TAG, "Failed to resolve weak sound", err)
+                            }
                         }
                     }
                 }
@@ -2482,6 +2683,31 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setAiVoiceId(voiceId: String) {
+        val validated = AiVoiceProfile.fromId(voiceId).id
+        viewModelScope.launch {
+            preferencesRepository.setAiVoiceId(validated)
+            pushPrefsSoon()
+        }
+    }
+
+    fun setUseAiVoice(enabled: Boolean) {
+        if (!enabled) {
+            aiVoiceManager.stop()
+        }
+        viewModelScope.launch {
+            preferencesRepository.setUseAiVoice(enabled)
+            pushPrefsSoon()
+        }
+    }
+
+    fun setEnglishRegion(region: RegionalAccent) {
+        viewModelScope.launch {
+            preferencesRepository.setEnglishRegion(region)
+            pushPrefsSoon()
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         activeAccentLoadJob?.cancel()
@@ -2490,6 +2716,7 @@ class FluentViewModel(application: Application) : AndroidViewModel(application) 
         pendingSendJob?.cancel()
         liveTimerJob?.cancel()
         speechRecognizer.destroy()
+        aiVoiceManager.shutdown()
         ttsManager.shutdown()
     }
 }

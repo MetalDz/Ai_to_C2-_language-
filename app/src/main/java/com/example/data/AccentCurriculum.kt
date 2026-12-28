@@ -6,6 +6,7 @@ import com.example.model.AccentLessonContent
 import com.example.model.AccentLessonProgress
 import com.example.model.AccentLevel
 import com.example.model.AccentStageSummary
+import com.example.model.LessonTrack
 import com.example.model.SpeechLanguage
 
 object AccentCurriculum {
@@ -274,11 +275,23 @@ object AccentCurriculum {
         ),
     )
 
+    val allTrackLessons: List<AccentLesson>
+        get() = allLessons + CurriculumTracks.grammarLessons +
+            CurriculumTracks.deepAccentLessons + CurriculumTracks.listeningLessons
+
+    fun lessonsForTrack(track: LessonTrack): List<AccentLesson> =
+        CurriculumTracks.lessonsForTrack(track)
+
     fun lessonsForLevel(level: AccentLevel): List<AccentLesson> =
         allLessons.filter { it.level == level }
 
+    fun lessonsFor(level: AccentLevel, track: LessonTrack): List<AccentLesson> =
+        lessonsForTrack(track).filter { it.level == level }
+
     fun builtInContentIfAvailable(lesson: AccentLesson, language: SpeechLanguage): AccentLessonContent? {
-        if (language == SpeechLanguage.ENGLISH && lesson.builtInEnglishItems.isNotEmpty()) {
+        if (language == SpeechLanguage.ENGLISH &&
+            (lesson.builtInEnglishItems.isNotEmpty() || lesson.builtInListeningItems.isNotEmpty() || lesson.builtInGrammarRule != null)
+        ) {
             return AccentLessonContent(
                 lessonId = lesson.id,
                 languageCode = language.bcp47,
@@ -286,10 +299,16 @@ object AccentCurriculum {
                     "a0_l1" -> "Tap any letter to hear the native sound, then say it aloud so I can coach your exact mouth shape."
                     "a0_l2" -> "Focus on smooth R, crisp S/Z contrast, and lip-to-teeth V — these unlock instant clarity."
                     "a0_l3" -> "Native rhythm relies on vowel contrast and relaxed weak vowels ('uh')."
+                    "a0_g1" -> "Review the pattern, pick the matching verb form, then speak the sentence aloud for accent coaching."
+                    "a0_d1" -> "Feel the puff of air on P/T/K and vocal-cord buzz on Z before recording your take."
+                    "a0_e1" -> "Listen first and train your ear to spot each contrast — then practice saying them aloud."
                     else -> "Listen closely to tongue placement and airflow before recording your take."
                 },
                 prosodyNote = "Pass at ${lesson.passScore}% to unlock the next lesson. Aim for ${lesson.masteryScore}%+ for Mastery.",
                 items = lesson.builtInEnglishItems,
+                grammarRule = lesson.builtInGrammarRule,
+                grammarExercises = lesson.builtInGrammarExercises,
+                listeningItems = lesson.builtInListeningItems,
             )
         }
         return null
@@ -307,35 +326,45 @@ object AccentCurriculum {
         lesson: AccentLesson,
         progressByLessonId: Map<String, AccentLessonProgress>,
     ): Boolean {
-        if (lesson.orderIndex == 0) return true
-        val prev = allLessons.getOrNull(lesson.orderIndex - 1) ?: return true
+        val group = lessonsForTrack(lesson.track)
+        val idx = group.indexOfFirst { it.id == lesson.id }
+        if (idx <= 0) return true
+        val prev = group.getOrNull(idx - 1) ?: return true
         return progressByLessonId[prev.id]?.completed == true
     }
 
-    fun nextLessonAfter(lesson: AccentLesson): AccentLesson? =
-        allLessons.getOrNull(lesson.orderIndex + 1)
+    fun nextLessonAfter(lesson: AccentLesson): AccentLesson? {
+        val group = lessonsForTrack(lesson.track)
+        val idx = group.indexOfFirst { it.id == lesson.id }
+        return if (idx >= 0) group.getOrNull(idx + 1) else null
+    }
 
     fun recommendedNextLesson(
         progressByLessonId: Map<String, AccentLessonProgress>,
+        track: LessonTrack = LessonTrack.ACCENT,
     ): AccentLesson {
-        val firstIncompleteUnlocked = allLessons.firstOrNull { lesson ->
+        val group = lessonsForTrack(track)
+        val firstIncompleteUnlocked = group.firstOrNull { lesson ->
             isLessonUnlocked(lesson, progressByLessonId) && progressByLessonId[lesson.id]?.completed != true
         }
-        return firstIncompleteUnlocked ?: allLessons.last()
+        return firstIncompleteUnlocked ?: group.last()
     }
 
     fun currentLevel(
         progressByLessonId: Map<String, AccentLessonProgress>,
+        track: LessonTrack = LessonTrack.ACCENT,
     ): AccentLevel {
-        val completedAll = allLessons.all { progressByLessonId[it.id]?.completed == true }
+        val group = lessonsForTrack(track)
+        val completedAll = group.all { progressByLessonId[it.id]?.completed == true }
         if (completedAll) return AccentLevel.C2
-        return recommendedNextLesson(progressByLessonId).level
+        return recommendedNextLesson(progressByLessonId, track).level
     }
 
     fun stageSummaries(
         progressByLessonId: Map<String, AccentLessonProgress>,
+        track: LessonTrack = LessonTrack.ACCENT,
     ): List<AccentStageSummary> = AccentLevel.entries.map { level ->
-        val group = lessonsForLevel(level)
+        val group = lessonsFor(level, track)
         AccentStageSummary(
             level = level,
             completedCount = group.count { progressByLessonId[it.id]?.completed == true },
@@ -355,4 +384,11 @@ object AccentCurriculum {
         "${language.shortCode.lowercase()}_${lessonId.lowercase()}"
             .replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
             .take(120)
+
+    fun weakSoundDocId(language: SpeechLanguage, soundLabel: String): String {
+        val slug = soundLabel.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "sound" }
+        return "ws_${language.shortCode.lowercase()}_${slug.take(36)}_${soundLabel.lowercase().hashCode().toUInt()}"
+            .replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+            .take(120)
+    }
 }
